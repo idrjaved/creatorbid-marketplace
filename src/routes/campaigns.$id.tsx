@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { DemoBadge, DemoBanner } from "@/components/demo/Notices";
 import { campaignQuery, formatDate, formatUsd } from "@/lib/data";
 
@@ -65,7 +66,7 @@ function CampaignDetail() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section><h2 className="mb-3 text-xl font-semibold">{title}</h2>{children}</section>;
 }
 function List({ items }: { items: string[] }) {
