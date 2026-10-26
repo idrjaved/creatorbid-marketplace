@@ -10,33 +10,154 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CreatorRouteImport } from './routes/creator'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as BrandIndexRouteImport } from './routes/brand.index'
+import { Route as BrandProposalsRouteImport } from './routes/brand.proposals'
+import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
+import { Route as CampaignsIdRouteImport } from './routes/campaigns.$id'
+import { Route as SignupBrandRouteImport } from './routes/signup.brand'
+import { Route as SignupCreatorRouteImport } from './routes/signup.creator'
+import { Route as CampaignsIdBidRouteImport } from './routes/campaigns.$id_.bid'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CreatorRoute = CreatorRouteImport.update({
+  id: '/creator',
+  path: '/creator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BrandIndexRoute = BrandIndexRouteImport.update({
+  id: '/brand/',
+  path: '/brand/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BrandProposalsRoute = BrandProposalsRouteImport.update({
+  id: '/brand/proposals',
+  path: '/brand/proposals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CampaignsIndexRoute = CampaignsIndexRouteImport.update({
+  id: '/campaigns/',
+  path: '/campaigns/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CampaignsIdRoute = CampaignsIdRouteImport.update({
+  id: '/campaigns/$id',
+  path: '/campaigns/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupBrandRoute = SignupBrandRouteImport.update({
+  id: '/signup/brand',
+  path: '/signup/brand',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupCreatorRoute = SignupCreatorRouteImport.update({
+  id: '/signup/creator',
+  path: '/signup/creator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CampaignsIdBidRoute = CampaignsIdBidRouteImport.update({
+  id: '/campaigns/$id_/bid',
+  path: '/campaigns/$id/bid',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/creator': typeof CreatorRoute
+  '/login': typeof LoginRoute
+  '/brand/proposals': typeof BrandProposalsRoute
+  '/campaigns/$id': typeof CampaignsIdRoute
+  '/signup/brand': typeof SignupBrandRoute
+  '/signup/creator': typeof SignupCreatorRoute
+  '/brand/': typeof BrandIndexRoute
+  '/campaigns/': typeof CampaignsIndexRoute
+  '/campaigns/$id/bid': typeof CampaignsIdBidRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/creator': typeof CreatorRoute
+  '/login': typeof LoginRoute
+  '/brand/proposals': typeof BrandProposalsRoute
+  '/campaigns/$id': typeof CampaignsIdRoute
+  '/signup/brand': typeof SignupBrandRoute
+  '/signup/creator': typeof SignupCreatorRoute
+  '/brand': typeof BrandIndexRoute
+  '/campaigns': typeof CampaignsIndexRoute
+  '/campaigns/$id/bid': typeof CampaignsIdBidRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/creator': typeof CreatorRoute
+  '/login': typeof LoginRoute
+  '/brand/proposals': typeof BrandProposalsRoute
+  '/campaigns/$id': typeof CampaignsIdRoute
+  '/signup/brand': typeof SignupBrandRoute
+  '/signup/creator': typeof SignupCreatorRoute
+  '/brand/': typeof BrandIndexRoute
+  '/campaigns/': typeof CampaignsIndexRoute
+  '/campaigns/$id_/bid': typeof CampaignsIdBidRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/creator'
+    | '/login'
+    | '/brand/proposals'
+    | '/campaigns/$id'
+    | '/signup/brand'
+    | '/signup/creator'
+    | '/brand/'
+    | '/campaigns/'
+    | '/campaigns/$id/bid'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/creator'
+    | '/login'
+    | '/brand/proposals'
+    | '/campaigns/$id'
+    | '/signup/brand'
+    | '/signup/creator'
+    | '/brand'
+    | '/campaigns'
+    | '/campaigns/$id/bid'
+  id:
+    | '__root__'
+    | '/'
+    | '/creator'
+    | '/login'
+    | '/brand/proposals'
+    | '/campaigns/$id'
+    | '/signup/brand'
+    | '/signup/creator'
+    | '/brand/'
+    | '/campaigns/'
+    | '/campaigns/$id_/bid'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CreatorRoute: typeof CreatorRoute
+  LoginRoute: typeof LoginRoute
+  BrandProposalsRoute: typeof BrandProposalsRoute
+  CampaignsIdRoute: typeof CampaignsIdRoute
+  SignupBrandRoute: typeof SignupBrandRoute
+  SignupCreatorRoute: typeof SignupCreatorRoute
+  BrandIndexRoute: typeof BrandIndexRoute
+  CampaignsIndexRoute: typeof CampaignsIndexRoute
+  CampaignsIdBidRoute: typeof CampaignsIdBidRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +169,83 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/creator': {
+      id: '/creator'
+      path: '/creator'
+      fullPath: '/creator'
+      preLoaderRoute: typeof CreatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/brand/': {
+      id: '/brand/'
+      path: '/brand'
+      fullPath: '/brand/'
+      preLoaderRoute: typeof BrandIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/brand/proposals': {
+      id: '/brand/proposals'
+      path: '/brand/proposals'
+      fullPath: '/brand/proposals'
+      preLoaderRoute: typeof BrandProposalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/campaigns/': {
+      id: '/campaigns/'
+      path: '/campaigns'
+      fullPath: '/campaigns/'
+      preLoaderRoute: typeof CampaignsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/campaigns/$id': {
+      id: '/campaigns/$id'
+      path: '/campaigns/$id'
+      fullPath: '/campaigns/$id'
+      preLoaderRoute: typeof CampaignsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup/brand': {
+      id: '/signup/brand'
+      path: '/signup/brand'
+      fullPath: '/signup/brand'
+      preLoaderRoute: typeof SignupBrandRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup/creator': {
+      id: '/signup/creator'
+      path: '/signup/creator'
+      fullPath: '/signup/creator'
+      preLoaderRoute: typeof SignupCreatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/campaigns/$id_/bid': {
+      id: '/campaigns/$id_/bid'
+      path: '/campaigns/$id/bid'
+      fullPath: '/campaigns/$id/bid'
+      preLoaderRoute: typeof CampaignsIdBidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CreatorRoute: CreatorRoute,
+  LoginRoute: LoginRoute,
+  BrandProposalsRoute: BrandProposalsRoute,
+  CampaignsIdRoute: CampaignsIdRoute,
+  SignupBrandRoute: SignupBrandRoute,
+  SignupCreatorRoute: SignupCreatorRoute,
+  BrandIndexRoute: BrandIndexRoute,
+  CampaignsIndexRoute: CampaignsIndexRoute,
+  CampaignsIdBidRoute: CampaignsIdBidRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

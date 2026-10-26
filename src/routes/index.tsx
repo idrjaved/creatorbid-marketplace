@@ -1,5 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { demoCampaigns } from "@/lib/demo-campaigns";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { CampaignCard } from "@/components/campaign/CampaignCard";
+import { demoCampaigns } from "@/lib/demo-data";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,8 +21,8 @@ const btn = "inline-flex items-center justify-center rounded-lg px-6 py-3 text-s
 function SignupButtons() {
   return (
     <div className="flex flex-col gap-3 sm:flex-row">
-      <a href="#signup-brand" className={`${btn} bg-primary text-primary-foreground hover:bg-primary/90`}>I'm a Brand</a>
-      <a href="#signup-creator" className={`${btn} border border-foreground/20 bg-card text-foreground hover:bg-secondary`}>I'm a Creator</a>
+      <Link to="/signup/brand" className="btn btn-primary">I'm a Brand</Link>
+      <Link to="/signup/creator" className="btn btn-outline">I'm a Creator</Link>
     </div>
   );
 }
@@ -41,14 +42,7 @@ const steps = {
 
 function Index() {
   return (
-    <div className="min-h-screen">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-        <span className="font-display text-xl font-semibold">Creator<span className="text-primary">Bid</span></span>
-        <nav className="hidden gap-6 text-sm text-muted-foreground sm:flex">
-          <a href="#how" className="hover:text-foreground">How it works</a>
-          <a href="#campaigns" className="hover:text-foreground">Campaigns</a>
-        </nav>
-      </header>
+    <div>
 
       <section className="mx-auto grid max-w-6xl gap-12 px-5 pb-20 pt-12 md:grid-cols-2 md:pt-20">
         <div>
@@ -98,26 +92,11 @@ function Index() {
       <section id="campaigns" className="mx-auto max-w-6xl px-5 py-20">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-3xl font-semibold sm:text-4xl">Sample campaigns</h2>
+          <Link to="/campaigns" className="text-sm font-semibold text-primary hover:underline">Browse marketplace →</Link>
           <span className="rounded-full border border-highlight px-3 py-1 text-xs font-semibold text-foreground">Demo data — not real campaigns</span>
         </div>
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {demoCampaigns.map((c) => (
-            <article key={c.id} className="flex flex-col rounded-xl border bg-card p-6 shadow-card">
-              <div className="flex items-center justify-between text-xs">
-                <span className="rounded bg-secondary px-2 py-1 font-semibold">{c.platform}</span>
-                <span className="font-semibold uppercase tracking-wide text-highlight">Demo</span>
-              </div>
-              <h3 className="mt-4 text-lg font-semibold">{c.title}</h3>
-              <p className="text-sm text-muted-foreground">{c.brand} · {c.region}</p>
-              <ul className="mt-4 flex-1 space-y-1 text-sm">
-                {c.deliverables.map((d) => <li key={d}>• {d}</li>)}
-              </ul>
-              <div className="mt-5 flex items-end justify-between border-t pt-4">
-                <div><p className="text-xs text-muted-foreground">Budget</p><p className="font-display text-xl font-semibold">{c.budget}</p></div>
-                <p className="text-xs text-muted-foreground">{c.bids} bids</p>
-              </div>
-            </article>
-          ))}
+          {demoCampaigns.slice(0, 3).map((c) => <CampaignCard key={c.id} c={c} />)}
         </div>
       </section>
 
@@ -125,13 +104,12 @@ function Index() {
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-5 md:flex-row md:items-center md:justify-between">
           <h2 className="text-3xl font-semibold sm:text-4xl">Ready to start?</h2>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <a id="signup-brand" href="#signup-brand" className={`${btn} bg-highlight text-ink hover:opacity-90`}>I'm a Brand</a>
-            <a id="signup-creator" href="#signup-creator" className={`${btn} border border-ink-foreground/30 hover:bg-ink-foreground/10`}>I'm a Creator</a>
+            <Link to="/signup/brand" className={`${btn} bg-highlight text-ink hover:opacity-90`}>I'm a Brand</Link>
+            <Link to="/signup/creator" className={`${btn} border border-ink-foreground/30 hover:bg-ink-foreground/10`}>I'm a Creator</Link>
           </div>
         </div>
       </section>
 
-      <footer className="mx-auto max-w-6xl px-5 py-8 text-sm text-muted-foreground">© 2026 CreatorBid</footer>
     </div>
   );
 }

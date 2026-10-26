@@ -66,3 +66,23 @@
 }
 
 @utility shadow-card { box-shadow: var(--shadow-card); }
+
+@utility btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  border-radius: var(--radius); padding: 0.7rem 1.4rem; font-size: 0.875rem; font-weight: 600;
+  transition: background-color .15s, opacity .15s;
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
+@utility btn-primary {
+  background: var(--primary); color: var(--primary-foreground);
+  &:hover:not(:disabled) { background: color-mix(in oklab, var(--primary) 88%, black); }
+}
+@utility btn-outline {
+  background: var(--card); color: var(--foreground); border: 1px solid color-mix(in oklab, var(--foreground) 20%, transparent);
+  &:hover:not(:disabled) { background: var(--secondary); }
+}
+@utility field-input {
+  width: 100%; border-radius: calc(var(--radius) - 2px); border: 1px solid var(--input);
+  background: var(--card); padding: 0.6rem 0.8rem; font-size: 0.9rem;
+  &:focus { outline: 2px solid var(--ring); outline-offset: 1px; }
+}
