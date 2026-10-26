@@ -9,10 +9,6 @@ import { Field } from "@/components/forms/Field";
 import { brandCampaignsQuery, demoBrandQuery, formatDate, formatUsd } from "@/lib/data";
 import { brandProfileSchema } from "@/lib/schemas";
 
-export const brandNav = [
-  { to: "/brand", label: "Overview" },
-  { to: "/brand/proposals", label: "Proposals" },
-] as const;
 
 export const Route = createFileRoute("/brand/")({
   loader: ({ context }) =>
@@ -42,7 +38,7 @@ function BrandDashboard() {
   });
 
   return (
-    <DashboardShell title="Brand dashboard" items={[...brandNav]}>
+    <DashboardShell title="Brand dashboard" items={[{ to: "/brand", label: "Overview" }, { to: "/brand/proposals", label: "Proposals" }]}>
       <Panel title="Your campaigns" action={<button disabled className="btn btn-primary py-2" title="Available once storage is connected">New campaign</button>}>
         <div className="divide-y">
           {campaigns.map((c) => (
