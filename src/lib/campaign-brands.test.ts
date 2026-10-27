@@ -23,4 +23,15 @@ describe("campaign brand names", () => {
       ["three", "Brand not specified"],
     ]);
   });
+
+  it("uses the current profile name for existing campaigns after a company rename", () => {
+    const existingCampaign = [{ id: "one", brand_id: "brand-one", title: "Winter campaign" }];
+
+    expect(
+      attachCampaignBrandNames(existingCampaign, new Map([["brand-one", "Old name"]]))[0]?.brandName,
+    ).toBe("Old name");
+    expect(
+      attachCampaignBrandNames(existingCampaign, new Map([["brand-one", "Halal"]]))[0]?.brandName,
+    ).toBe("Halal");
+  });
 });

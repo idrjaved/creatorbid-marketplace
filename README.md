@@ -48,6 +48,10 @@ The application-tracking migration expects the existing `public.bids`, `public.c
 
 This migration does not create or alter application records and is not applied automatically by the app.
 
+### Enable campaign publisher names
+
+Campaigns store the brand's auth user ID in `campaigns.brand_id`, and brand profiles use that same ID as `brand_profiles.id`. The marketplace reads the corresponding `company_name` for authenticated creators. If brand-profile row-level security prevents creators from reading these names, apply [`20261027210000_campaign_brand_attribution.sql`](./supabase/migrations/20261027210000_campaign_brand_attribution.sql) once in the Supabase SQL Editor. It creates an authenticated-only view exposing just profile IDs and company names, so the existing brand-profile policies are not broadened. It does not change the table schema or expose this lookup to anonymous users. Existing and newly published campaigns then resolve the current company name without backfilling campaign data. Apply it only if this view does not already exist.
+
 ### Configure password recovery
 
 Password reset emails return to `/reset-password` on the same origin that requested the email. In the Supabase Dashboard, open **Authentication → URL Configuration** and add the production URL (`https://<production-domain>/reset-password`) and the exact `/reset-password` URL for each approved Vercel preview origin to **Redirect URLs**. Keep the project **Site URL** set to the production origin. No database migration or application of auth settings is performed by this repository.

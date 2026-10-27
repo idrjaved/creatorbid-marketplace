@@ -17,7 +17,7 @@ export const Route = createFileRoute("/campaigns/$id")({
     if (!data) throw notFound();
 
     const { data: brandProfile } = await supabase
-      .from("brand_profiles")
+      .from("campaign_brand_names")
       .select("company_name")
       .eq("id", data.brand_id)
       .maybeSingle();

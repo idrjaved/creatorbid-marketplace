@@ -142,7 +142,7 @@ function CampaignMarketplace() {
           .filter(Boolean),
       )];
       const { data: brandProfiles, error: brandProfilesError } = brandIds.length
-        ? await supabase.from("brand_profiles").select("id, company_name").in("id", brandIds)
+        ? await supabase.from("campaign_brand_names").select("id, company_name").in("id", brandIds)
         : { data: [], error: null };
       const brandNames = new Map((brandProfiles ?? []).map(({ id, company_name }) => [id, company_name]));
 
