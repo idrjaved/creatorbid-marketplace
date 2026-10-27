@@ -194,16 +194,19 @@ function CampaignMarketplace() {
         { to: "/creator/applications", label: "My Applications" },
       ]}
     >
-      <Panel title="Open campaigns">
+      <Panel
+        title="Find your next partnership"
+        action={<span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">Creator marketplace</span>}
+      >
         {loading ? (
-          <p>Loading campaigns...</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">Loading campaigns...</p>
         ) : message ? (
           <p role="status">{message}</p>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 rounded-xl bg-secondary/60 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
               <div className="sm:col-span-2 lg:col-span-4">
-                <label htmlFor="campaign-search" className="mb-1 block text-sm font-medium">
+                <label htmlFor="campaign-search" className="mb-2 block text-sm font-semibold">
                   Search campaigns
                 </label>
                 <input
@@ -216,7 +219,7 @@ function CampaignMarketplace() {
                 />
               </div>
               <div>
-                <label htmlFor="campaign-platform" className="mb-1 block text-sm font-medium">
+                <label htmlFor="campaign-platform" className="mb-2 block text-sm font-semibold">
                   Platform
                 </label>
                 <select
@@ -234,7 +237,7 @@ function CampaignMarketplace() {
                 </select>
               </div>
               <div>
-                <label htmlFor="campaign-category" className="mb-1 block text-sm font-medium">
+                <label htmlFor="campaign-category" className="mb-2 block text-sm font-semibold">
                   Category
                 </label>
                 <select
@@ -252,7 +255,7 @@ function CampaignMarketplace() {
                 </select>
               </div>
               <fieldset className="sm:col-span-2">
-                <legend className="mb-1 text-sm font-medium">Budget (USD)</legend>
+                <legend className="mb-2 text-sm font-semibold">Budget (USD)</legend>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="campaign-min-budget" className="sr-only">
@@ -289,7 +292,7 @@ function CampaignMarketplace() {
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-              <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+              <p role="status" aria-live="polite" className="text-sm font-medium text-muted-foreground">
                 {filteredCampaigns.length}{" "}
                 {filteredCampaigns.length === 1 ? "campaign" : "campaigns"}
               </p>
@@ -305,7 +308,7 @@ function CampaignMarketplace() {
             ) : filteredCampaigns.length === 0 ? (
               <p className="mt-4">No campaigns match your search and filters.</p>
             ) : (
-              <div className="mt-2 divide-y">
+              <div className="mt-5 divide-y rounded-xl border px-4 sm:px-5">
                 {filteredCampaigns.map((campaign) => (
                   <CampaignRow
                     key={campaign.id}
@@ -322,7 +325,7 @@ function CampaignMarketplace() {
       </Panel>
 
       {!loading && !message && (
-        <Panel title="Saved campaigns">
+        <Panel title="Saved campaigns" action={<span className="text-sm text-muted-foreground">{savedCampaigns.length} saved</span>}>
           {savedCampaignMessage && <p role="status">{savedCampaignMessage}</p>}
           {!savedCampaignMessage && savedCampaigns.length === 0 ? (
             <p>You haven&apos;t saved any campaigns yet.</p>
@@ -357,19 +360,19 @@ function CampaignRow({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+    <div className="flex flex-col items-start justify-between gap-4 py-5 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
-        <h2 className="font-semibold">{campaign.title}</h2>
+        <h2 className="font-semibold leading-snug">{campaign.title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {campaign.platform} · {campaign.niche || "General"}
         </p>
-        <p className="mt-2 text-sm">{campaign.description}</p>
+        <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{campaign.description}</p>
         <p className="mt-1 text-sm text-muted-foreground">
           Deadline: {campaign.deadline || "Not specified"}
         </p>
       </div>
 
-      <div className="font-semibold">${Number(campaign.budget_usd).toLocaleString()}</div>
+      <div className="text-lg font-semibold tracking-tight">${Number(campaign.budget_usd).toLocaleString()}</div>
 
       <div className="flex flex-wrap items-center gap-2">
         <SaveCampaignButton

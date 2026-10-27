@@ -204,9 +204,16 @@ function CreatorDashboard() {
     >
       <Panel
         title="Profile completion"
-        action={<span className="font-display text-2xl font-semibold">{completion}%</span>}
+        action={<span className="rounded-full bg-accent px-3 py-1 text-sm font-semibold text-accent-foreground">{completion}%</span>}
       >
-        <div className="h-2 overflow-hidden rounded-full bg-muted">
+        <div
+          className="h-2.5 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="Profile completion"
+          aria-valuenow={completion}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <div className="h-full bg-primary transition-all" style={{ width: `${completion}%` }} />
         </div>
         <p className="mt-2 text-sm text-muted-foreground">

@@ -119,22 +119,22 @@ const { campaigns } = Route.useLoaderData();
   return (
     <DashboardShell title="Brand dashboard" items={[{ to: "/brand", label: "Overview" }, { to: "/brand/proposals", label: "Proposals" }]}>
       <Panel
-  title="Your campaigns"
-  action={
-    <Link to="/brand/campaigns/new" className="btn btn-primary py-2">
-      New campaign
-    </Link>
-  }
->
-        <div className="divide-y">
+        title="Your campaigns"
+        action={
+          <Link to="/brand/campaigns/new" className="btn btn-primary py-2">
+            New campaign
+          </Link>
+        }
+      >
+        <div className="divide-y rounded-xl border px-4 sm:px-5">
           {campaigns.map((c) => (
-            <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div key={c.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
               <div>
-                <Link to="/campaigns/$id" params={{ id: c.id }} className="font-semibold hover:text-primary">{c.title}</Link>
+                <Link to="/campaigns/$id" params={{ id: c.id }} className="font-semibold leading-snug hover:text-primary">{c.title}</Link>
                 <p className="text-xs text-muted-foreground">{c.platform} · due {formatDate(c.deadline)}</p>
               </div>
-              <div className="flex items-center gap-4 text-sm">
-                <span>{formatUsd(c.budget_usd ?? c.budgetUsd ?? 0)}</span>
+              <div className="flex flex-wrap items-center gap-3 text-sm sm:gap-4">
+                <span className="font-semibold">{formatUsd(c.budget_usd ?? c.budgetUsd ?? 0)}</span>
                 <span className="text-muted-foreground">
                   {c.bidCount} {c.bidCount === 1 ? "application" : "applications"}
                 </span>
@@ -152,8 +152,8 @@ const { campaigns } = Route.useLoaderData();
         </div>
       </Panel>
       <Panel title="Company profile">
-        <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-          <div className="grid gap-4 sm:grid-cols-2">
+        <form className="space-y-5" onSubmit={handleSubmit(onSubmit)} noValidate>
+        <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Company name" htmlFor="companyName" error={errors.companyName?.message}>
               <input id="companyName" className="field-input" {...register("companyName")} />
             </Field>

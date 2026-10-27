@@ -102,7 +102,7 @@ function BidPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 px-5 py-10">
+    <div className="mx-auto max-w-3xl space-y-7 px-5 py-8 sm:py-12">
       <Link
         to="/campaigns/$id"
         params={{ id: campaign.id }}
@@ -112,7 +112,8 @@ function BidPage() {
       </Link>
 
       <div>
-        <h1 className="text-3xl font-semibold">Submit a bid</h1>
+        <p className="mb-2 text-sm font-semibold text-primary">Campaign proposal</p>
+        <h1 className="text-3xl font-semibold sm:text-4xl">Submit a bid</h1>
         <p className="mt-2 text-muted-foreground">
           {campaign.title} · Campaign budget: $
           {Number(campaign.budget_usd).toLocaleString()}
@@ -120,7 +121,7 @@ function BidPage() {
       </div>
 
       <form
-        className="space-y-5 rounded-xl border bg-card p-6"
+        className="space-y-5 rounded-2xl border bg-card p-6 shadow-card sm:p-8"
         onSubmit={handleSubmit}
       >
         <div>

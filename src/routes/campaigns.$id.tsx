@@ -79,43 +79,44 @@ function CampaignDetail() {
   });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-5 py-10">
+    <div className="mx-auto max-w-7xl space-y-7 px-5 py-8 sm:py-12 lg:px-8">
       <Link to="/campaigns/" className="text-sm text-muted-foreground hover:text-foreground">
         ← All campaigns
       </Link>
 
-      <div className="grid gap-8 md:grid-cols-[1fr_300px]">
-        <div className="space-y-4">
+      <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_340px] md:gap-10">
+        <div className="space-y-7">
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className="rounded bg-secondary px-2 py-1 font-semibold">
+            <span className="rounded-md bg-secondary px-2.5 py-1.5 font-semibold">
               {campaign.platform}
             </span>
-            <span className="rounded bg-accent px-2 py-1 font-semibold">
+            <span className="rounded-md bg-accent px-2.5 py-1.5 font-semibold text-accent-foreground">
               {campaign.niche || "General"}
             </span>
           </div>
 
-          <h1 className="text-3xl font-semibold sm:text-4xl">{campaign.title}</h1>
+          <h1 className="text-3xl font-semibold leading-tight sm:text-4xl">{campaign.title}</h1>
 
-          <section>
-            <h2 className="mb-3 text-xl font-semibold">Campaign brief</h2>
-            <p className="leading-relaxed">{campaign.description}</p>
+          <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-7">
+            <h2 className="mb-3 text-lg font-semibold">Campaign brief</h2>
+            <p className="leading-7 text-muted-foreground">{campaign.description}</p>
           </section>
 
-          <section>
-            <h2 className="mb-2 text-xl font-semibold">Deadline</h2>
-            <p>{campaign.deadline || "Not specified"}</p>
+          <section className="rounded-2xl border bg-card p-5 sm:p-7">
+            <h2 className="mb-2 text-lg font-semibold">Deadline</h2>
+            <p className="text-muted-foreground">{campaign.deadline || "Not specified"}</p>
           </section>
         </div>
 
-        <aside className="h-fit space-y-4 rounded-xl border bg-card p-6">
+        <aside className="h-fit space-y-5 rounded-2xl border bg-card p-6 shadow-card md:sticky md:top-28">
           <div>
-            <p className="text-xs text-muted-foreground">Budget</p>
-            <p className="text-2xl font-semibold">
+            <p className="text-sm text-muted-foreground">Campaign budget</p>
+            <p className="mt-1 text-3xl font-semibold tracking-tight">
               ${Number(campaign.budget_usd).toLocaleString()}
             </p>
           </div>
 
+          <div className="border-t pt-5">
           {bidActionState === "submitted" ? (
             <button type="button" disabled className="btn btn-primary w-full">
               Bid Submitted
@@ -146,6 +147,7 @@ function CampaignDetail() {
               Submit a bid
             </Link>
           )}
+          </div>
         </aside>
       </div>
     </div>
