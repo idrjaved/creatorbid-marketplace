@@ -12,13 +12,13 @@ export function SaveCampaignButton({
   return (
     <button
       type="button"
-      aria-label={`${isSaved ? "Unsave" : "Save"} ${campaignTitle}`}
+      aria-label={`${isSaved ? "Saved" : "Save"} ${campaignTitle}`}
       aria-pressed={isSaved}
       disabled={isSaving}
       onClick={onToggle}
       className="btn btn-outline"
     >
-      {isSaving ? "Saving..." : isSaved ? "Unsave" : "Save"}
+      {isSaving ? "Saving..." : isSaved ? "Saved" : "Save"}
     </button>
   );
 }

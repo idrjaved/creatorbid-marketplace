@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SaveCampaignButton } from "./SaveCampaignButton";
 
 describe("SaveCampaignButton", () => {
-  it("saves and unsaves a campaign with an accessible state", () => {
+  it("shows the saved state and remains clickable to unsave", () => {
     const onToggle = vi.fn();
     const { rerender } = render(
       <SaveCampaignButton
@@ -28,10 +28,12 @@ describe("SaveCampaignButton", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Unsave Spring launch" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    const savedButton = screen.getByRole("button", { name: "Saved Spring launch" });
+    expect(savedButton).toHaveTextContent("Saved");
+    expect(savedButton).toHaveAttribute("aria-pressed", "true");
+    expect(savedButton).toBeEnabled();
+    fireEvent.click(savedButton);
+    expect(onToggle).toHaveBeenCalledTimes(2);
   });
 
   it("disables the button while a save is in progress", () => {
