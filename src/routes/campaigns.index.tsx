@@ -1,4 +1,3 @@
-
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
@@ -36,8 +35,8 @@ function CampaignMarketplace() {
         query,
         platform,
         niche,
-        minBudget: minBudget === "" ? undefined : Number(minBudget),
-        maxBudget: maxBudget === "" ? undefined : Number(maxBudget),
+        ...(minBudget === "" ? {} : { minBudget: Number(minBudget) }),
+        ...(maxBudget === "" ? {} : { maxBudget: Number(maxBudget) }),
       }),
     [campaigns, maxBudget, minBudget, niche, platform, query],
   );

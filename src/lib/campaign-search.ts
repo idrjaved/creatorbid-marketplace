@@ -22,8 +22,7 @@ export function filterMarketplaceCampaigns<T extends MarketplaceCampaign>(
 
   return campaigns.filter(
     (campaign) =>
-      (!query ||
-        `${campaign.title} ${campaign.description ?? ""}`.toLowerCase().includes(query)) &&
+      (!query || `${campaign.title} ${campaign.description ?? ""}`.toLowerCase().includes(query)) &&
       (!filters.platform || campaign.platform === filters.platform) &&
       (!filters.niche || campaign.niche === filters.niche) &&
       (filters.minBudget == null || campaign.budget_usd >= filters.minBudget) &&

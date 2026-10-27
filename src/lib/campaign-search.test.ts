@@ -36,10 +36,12 @@ const noFilters = {
 
 describe("campaign marketplace search", () => {
   it("searches titles and campaign brief keywords without case sensitivity", () => {
-    expect(filterMarketplaceCampaigns(campaigns, { ...noFilters, query: "COFFEE" }).map((c) => c.id))
-      .toEqual(["coffee"]);
-    expect(filterMarketplaceCampaigns(campaigns, { ...noFilters, query: "commute" }).map((c) => c.id))
-      .toEqual(["audio"]);
+    expect(
+      filterMarketplaceCampaigns(campaigns, { ...noFilters, query: "COFFEE" }).map((c) => c.id),
+    ).toEqual(["coffee"]);
+    expect(
+      filterMarketplaceCampaigns(campaigns, { ...noFilters, query: "commute" }).map((c) => c.id),
+    ).toEqual(["audio"]);
   });
 
   it("combines platform, category, and inclusive budget filters", () => {
