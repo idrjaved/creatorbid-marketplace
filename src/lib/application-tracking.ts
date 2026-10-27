@@ -35,6 +35,13 @@ export function countApplicationsByCampaign(
   return counts;
 }
 
+export function filterCampaignsById<T extends { id: string }>(
+  campaigns: T[],
+  campaignId?: string,
+): T[] {
+  return campaignId ? campaigns.filter((campaign) => campaign.id === campaignId) : campaigns;
+}
+
 export function filterCampaignsByApplicationStatus<
   T extends { id: string },
   A extends { campaign_id: string; status: string },

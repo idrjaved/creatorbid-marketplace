@@ -1,10 +1,11 @@
 
 import { useEffect, useState } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import {
   APPLICATION_STATUS_FILTERS,
   filterApplications,
+  filterCampaignsById,
   filterCampaignsByApplicationStatus,
   getApplicationStatus,
   getCreatorProfileUrl,
@@ -38,6 +39,12 @@ type Campaign = {
 
 export const Route = createFileRoute("/brand/proposals")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>) => ({
+    campaignId:
+      typeof search.campaignId === "string" && search.campaignId.length > 0
+        ? search.campaignId
+        : undefined,
+  }),
   loader: async () => {
     const {
       data: { user },
@@ -59,6 +66,7 @@ export const Route = createFileRoute("/brand/proposals")({
 });
 
 function Proposals() {
+  const { campaignId } = Route.useSearch();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [bids, setBids] = useState<Bid[]>([]);
   const [statusFilter, setStatusFilter] = useState<ApplicationStatusFilter>("all");
@@ -66,7 +74,7 @@ function Proposals() {
   const [message, setMessage] = useState("");
   const [updating, setUpdating] = useState<string | null>(null);
 
-  async function loadData() {
+  async function loadData(selectedCampaignId?: string) {
     setLoading(true);
     setMessage("");
 
@@ -105,19 +113,25 @@ function Proposals() {
       return;
     }
 
-  const campaignIds = (campaignData ?? []).map((campaign) => campaign.id);
-  if (campaignIds.length === 0) {
-    setCampaigns([]);
-    setBids([]);
-    setLoading(false);
-    return;
-  }
+    const visibleCampaigns = filterCampaignsById(
+      (campaignData ?? []) as Campaign[],
+      selectedCampaignId,
+    );
+    const campaignIds = visibleCampaigns.map((campaign) => campaign.id);
+    if (campaignIds.length === 0) {
+      setCampaigns([]);
+      setBids([]);
+      setLoading(false);
+      return;
+    }
 
-  const { data: bidData, error: bidError } = await supabase
-    .from("bids")
-    .select("id, campaign_id, creator_id, price_usd, pitch, status, created_at")
-    .in("campaign_id", campaignIds)
-    .order("created_at", { ascending: false });
+    setCampaigns(visibleCampaigns);
+
+    const { data: bidData, error: bidError } = await supabase
+      .from("bids")
+      .select("id, campaign_id, creator_id, price_usd, pitch, status, created_at")
+      .in("campaign_id", campaignIds)
+      .order("created_at", { ascending: false });
 
   if (bidError) {
     setMessage(bidError.message);
@@ -144,7 +158,6 @@ const profileMap = new Map(
   (creatorProfiles ?? []).map((profile) => [profile.id, profile])
 );
 
-setCampaigns((campaignData ?? []) as Campaign[]);
 setBids(
   (bidData ?? []).map((bid) => ({
     ...bid,
@@ -157,8 +170,8 @@ setLoading(false);
   }
 
   useEffect(() => {
-    void loadData();
-  }, []);
+    void loadData(campaignId);
+  }, [campaignId]);
 
   async function updateBid(bidId: string, status: "accepted" | "rejected") {
     const action = status === "accepted" ? "accept" : "reject";
@@ -199,6 +212,23 @@ setLoading(false);
         { to: "/brand/proposals", label: "Proposals" },
       ]}
     >
+      {campaignId && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-2xl font-semibold">
+            {loading
+              ? "Loading campaign..."
+              : (campaigns.find((campaign) => campaign.id === campaignId)?.title ??
+                "Campaign unavailable")}
+          </h2>
+          <Link
+            to="/brand/proposals"
+            search={(previous) => ({ ...previous, campaignId: undefined })}
+            className="btn btn-outline py-2"
+          >
+            View All Proposals
+          </Link>
+        </div>
+      )}
 
       {loading ? (
         <Panel title="Loading proposals">
@@ -210,7 +240,11 @@ setLoading(false);
         </Panel>
       ) : campaigns.length === 0 ? (
         <Panel title="Proposals">
-          <p>You haven't created any campaigns yet.</p>
+          <p>
+            {campaignId
+              ? "This campaign isn't available."
+              : "You haven't created any campaigns yet."}
+          </p>
         </Panel>
       ) : (
         <>
