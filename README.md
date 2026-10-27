@@ -38,6 +38,16 @@ once to the Supabase project used by the preview or deployment:
 
 Run the migration only once. If the table already exists but the application still reports that it is missing from the schema cache, do not rerun the `CREATE TABLE` migration; run `NOTIFY pgrst, 'reload schema';` in SQL Editor instead, then retry the preview.
 
+### Enable creator application tracking
+
+The application-tracking migration expects the existing `public.bids`, `public.campaigns`, and `public.profiles` tables and their current columns. To enable the page in a Supabase project:
+
+1. Open that project in the Supabase Dashboard and go to **SQL Editor**.
+2. Create a query, paste the complete contents of [`20261027180000_creator_bid_application_tracking.sql`](./supabase/migrations/20261027180000_creator_bid_application_tracking.sql), and run it once.
+3. Verify that `bids` has RLS enabled and that creators can select only their own bids; brands should retain access only to bids for their campaigns.
+
+This migration does not create or alter application records and is not applied automatically by the app.
+
 ## AI issue queue
 
 To configure automatic dispatch of queued issues to Copilot coding agent, see

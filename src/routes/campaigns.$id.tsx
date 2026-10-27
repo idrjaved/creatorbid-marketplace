@@ -1,6 +1,6 @@
-
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { getCampaignBidActionState } from "@/lib/campaign-bid-action";
 import { supabase } from "@/lib/supabase";
 
 export const Route = createFileRoute("/campaigns/$id")({
@@ -34,6 +34,49 @@ export const Route = createFileRoute("/campaigns/$id")({
 
 function CampaignDetail() {
   const campaign = Route.useLoaderData();
+  const {
+    data: hasSubmittedBid = false,
+    isFetching,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["campaign-bid", campaign.id],
+    queryFn: async () => {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+      if (!user) return false;
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profileError) throw profileError;
+      if (profile?.role !== "creator") return false;
+
+      const { data: bid, error: bidError } = await supabase
+        .from("bids")
+        .select("id")
+        .eq("campaign_id", campaign.id)
+        .eq("creator_id", user.id)
+        .maybeSingle();
+
+      if (bidError) throw bidError;
+      return Boolean(bid);
+    },
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+  const bidActionState = getCampaignBidActionState({
+    isChecking: isFetching,
+    hasSubmittedBid,
+    hasError: isError,
+  });
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-5 py-10">
@@ -73,13 +116,36 @@ function CampaignDetail() {
             </p>
           </div>
 
-          <Link
-            to="/campaigns/$id/bid"
-            params={{ id: campaign.id }}
-            className="btn btn-primary w-full"
-          >
-            Submit a bid
-          </Link>
+          {bidActionState === "submitted" ? (
+            <button type="button" disabled className="btn btn-primary w-full">
+              Bid Submitted
+            </button>
+          ) : bidActionState === "checking" ? (
+            <button type="button" disabled className="btn btn-primary w-full">
+              Checking bid status...
+            </button>
+          ) : bidActionState === "error" ? (
+            <div className="space-y-2">
+              <p role="status" className="text-sm text-destructive">
+                Could not verify whether you have already submitted a bid.
+              </p>
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="btn btn-outline w-full"
+              >
+                Check again
+              </button>
+            </div>
+          ) : (
+            <Link
+              to="/campaigns/$id/bid"
+              params={{ id: campaign.id }}
+              className="btn btn-primary w-full"
+            >
+              Submit a bid
+            </Link>
+          )}
         </aside>
       </div>
     </div>

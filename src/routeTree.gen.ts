@@ -16,6 +16,7 @@ import { Route as BrandIndexRouteImport } from './routes/brand.index'
 import { Route as BrandProposalsRouteImport } from './routes/brand.proposals'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
 import { Route as CampaignsIdRouteImport } from './routes/campaigns.$id'
+import { Route as CreatorApplicationsRouteImport } from './routes/creator_.applications'
 import { Route as SignupBrandRouteImport } from './routes/signup.brand'
 import { Route as SignupCreatorRouteImport } from './routes/signup.creator'
 import { Route as BrandCampaignsNewRouteImport } from './routes/brand.campaigns.new'
@@ -56,6 +57,11 @@ const CampaignsIdRoute = CampaignsIdRouteImport.update({
   path: '/campaigns/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CreatorApplicationsRoute = CreatorApplicationsRouteImport.update({
+  id: '/creator_/applications',
+  path: '/creator/applications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupBrandRoute = SignupBrandRouteImport.update({
   id: '/signup/brand',
   path: '/signup/brand',
@@ -83,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
+  '/creator/applications': typeof CreatorApplicationsRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand/': typeof BrandIndexRoute
@@ -96,6 +103,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
+  '/creator/applications': typeof CreatorApplicationsRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand': typeof BrandIndexRoute
@@ -110,6 +118,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
+  '/creator_/applications': typeof CreatorApplicationsRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand/': typeof BrandIndexRoute
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/brand/proposals'
     | '/campaigns/$id'
+    | '/creator/applications'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand/'
@@ -138,6 +148,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/brand/proposals'
     | '/campaigns/$id'
+    | '/creator/applications'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand'
@@ -151,6 +162,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/brand/proposals'
     | '/campaigns/$id'
+    | '/creator_/applications'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand/'
@@ -165,6 +177,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   BrandProposalsRoute: typeof BrandProposalsRoute
   CampaignsIdRoute: typeof CampaignsIdRoute
+  CreatorApplicationsRoute: typeof CreatorApplicationsRoute
   SignupBrandRoute: typeof SignupBrandRoute
   SignupCreatorRoute: typeof SignupCreatorRoute
   BrandIndexRoute: typeof BrandIndexRoute
@@ -224,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CampaignsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/creator_/applications': {
+      id: '/creator_/applications'
+      path: '/creator/applications'
+      fullPath: '/creator/applications'
+      preLoaderRoute: typeof CreatorApplicationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup/brand': {
       id: '/signup/brand'
       path: '/signup/brand'
@@ -261,6 +281,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   BrandProposalsRoute: BrandProposalsRoute,
   CampaignsIdRoute: CampaignsIdRoute,
+  CreatorApplicationsRoute: CreatorApplicationsRoute,
   SignupBrandRoute: SignupBrandRoute,
   SignupCreatorRoute: SignupCreatorRoute,
   BrandIndexRoute: BrandIndexRoute,

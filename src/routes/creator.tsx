@@ -198,6 +198,7 @@ function CreatorDashboard() {
       title="Creator dashboard"
       items={[
         { to: "/creator", label: "Profile" },
+        { to: "/creator/applications", label: "My Applications" },
         { to: "/campaigns", label: "Browse campaigns" },
       ]}
     >

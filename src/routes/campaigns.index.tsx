@@ -191,6 +191,7 @@ function CampaignMarketplace() {
       items={[
         { to: "/campaigns/", label: "Browse campaigns" },
         { to: "/creator", label: "My creator profile" },
+        { to: "/creator/applications", label: "My Applications" },
       ]}
     >
       <Panel title="Open campaigns">
