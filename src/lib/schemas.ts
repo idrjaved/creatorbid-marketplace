@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { NICHES } from "./types";
 
-const optionalUrl = z.string().trim().max(300).url("Enter a full link starting with https://").or(z.literal(""));
+const optionalUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .url("Enter a full link starting with https://")
+  .or(z.literal(""));
 
 export const signupSchema = z.object({
   name: z.string().trim().min(2, "Enter at least 2 characters").max(100),
@@ -15,16 +20,21 @@ export const loginSchema = z.object({
 });
 
 export const bidSchema = z.object({
-  priceUsd: z.coerce.number({ invalid_type_error: "Enter a number" }).positive("Price must be above 0").max(1_000_000),
+  priceUsd: z.coerce
+    .number({ invalid_type_error: "Enter a number" })
+    .positive("Price must be above 0")
+    .max(1_000_000),
   pitch: z.string().trim().min(30, "Write at least 30 characters").max(2000),
 });
 
 export const creatorProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(80),
+  bio: z.string().trim().max(1000),
+  location: z.string().trim().max(100),
   tiktok: optionalUrl,
   instagram: optionalUrl,
   youtube: optionalUrl,
-  niche: z.enum(NICHES),
+  niches: z.array(z.enum(NICHES)).min(1).max(NICHES.length),
   followers: z.coerce.number().int().min(0),
   avgViews: z.coerce.number().int().min(0),
   engagementRate: z.coerce.number().min(0).max(100),
