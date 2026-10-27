@@ -16,15 +16,15 @@ export function DashboardShell({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-6xl px-5 py-10">
-      <div className="grid gap-8 md:grid-cols-[200px_1fr]">
-        <nav className="flex gap-2 overflow-x-auto md:flex-col">
+    <div className="mx-auto max-w-7xl px-5 py-8 sm:py-10 lg:px-8">
+      <div className="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-10">
+        <nav aria-label="Dashboard navigation" className="flex gap-2 overflow-x-auto rounded-xl border bg-card p-2 md:flex-col md:self-start">
           {items.map((i) => (
             <Link
               key={i.to}
               to={i.to}
               activeOptions={{ exact: true }}
-              className="whitespace-nowrap rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-secondary"
+              className="whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
               activeProps={{ className: "bg-accent font-semibold text-accent-foreground" }}
             >
               {i.label}
@@ -50,9 +50,9 @@ export function Panel({
   action?: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border bg-card p-6 shadow-card">
+    <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">{title}</h2>
+        <h2 className="text-lg font-semibold tracking-tight sm:text-xl">{title}</h2>
         {action}
       </div>
       {children}

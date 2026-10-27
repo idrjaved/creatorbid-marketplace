@@ -87,14 +87,17 @@ function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-5 py-14">
-      <h1 className="text-3xl font-semibold">Welcome back</h1>
-      <p className="mt-2 text-muted-foreground">
+    <div className="mx-auto max-w-lg px-5 py-12 sm:py-16">
+      <div className="mb-7 text-center">
+      <p className="mb-3 text-sm font-semibold text-primary">CreatorBid account</p>
+      <h1 className="text-3xl font-semibold sm:text-4xl">Welcome back</h1>
+      <p className="mt-3 text-muted-foreground">
         One log-in for brands and creators.
       </p>
+      </div>
 
       <form
-        className="mt-8 space-y-4 rounded-xl border bg-card p-6 shadow-card"
+        className="space-y-5 rounded-2xl border bg-card p-6 shadow-card sm:p-8"
         onSubmit={handleSubmit(onSubmit)}
         noValidate
       >
@@ -137,7 +140,7 @@ function LoginPage() {
         </button>
       </form>
 
-      <p className="mt-6 text-sm text-muted-foreground">
+      <p className="mt-6 text-center text-sm text-muted-foreground">
         New here?{" "}
         <Link to="/signup/brand" className="text-primary hover:underline">
           Join as a brand
