@@ -41,6 +41,7 @@ alter table public.messages
   add column attachment_size bigint check (attachment_size > 0),
   add column email_claimed_at timestamptz,
   add column email_notified_at timestamptz,
+  add column email_attempts smallint not null default 0,
   add constraint messages_attachment_complete check (
     (attachment_path is null and attachment_name is null and attachment_type is null and attachment_size is null)
     or (attachment_path is not null and attachment_name is not null and attachment_type is not null and attachment_size is not null)
@@ -160,6 +161,7 @@ begin
     new.created_at := now();
     new.email_claimed_at := null;
     new.email_notified_at := null;
+    new.email_attempts := 0;
 
     if new.attachment_path is not null then
       if new.attachment_path !~ ('^' || new.conversation_id::text || '/[0-9a-f-]{36}\.[a-z0-9]{1,5}$') then
@@ -213,6 +215,7 @@ begin
     end if;
   elsif new.email_claimed_at is distinct from old.email_claimed_at
     or new.email_notified_at is distinct from old.email_notified_at
+    or new.email_attempts is distinct from old.email_attempts
     or old.read_at is not null
     or new.read_at is null
     or new.sender_id = (select auth.uid()) then
@@ -226,6 +229,10 @@ end;
 $$;
 
 revoke all on function public.validate_messaging_message() from public, anon, authenticated;
+
+-- Messages that already exist were sent before email notifications existed; never email them.
+-- (Runs after the trigger above is replaced: the base trigger rejects updates that do not mark read.)
+update public.messages set email_notified_at = now() where email_notified_at is null;
 
 -- Clients may not set bookkeeping columns on insert.
 revoke insert on public.messages from authenticated;
@@ -253,6 +260,10 @@ $$;
 create table public.message_notification_preferences (
   user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
   email_enabled boolean not null default true,
+  -- Only messages sent at or after this moment are emailed. It moves forward only when emails are
+  -- switched from off to on, so messages sent while disabled are never emailed afterwards, while
+  -- every message sent after (re-)enabling stays eligible.
+  email_enabled_since timestamptz not null default '-infinity',
   updated_at timestamptz not null default now()
 );
 
@@ -284,6 +295,13 @@ set search_path = ''
 as $$
 begin
   new.updated_at := now();
+  if tg_op = 'INSERT' then
+    new.email_enabled_since := case when new.email_enabled then '-infinity'::timestamptz else now() end;
+  elsif new.email_enabled and not old.email_enabled then
+    new.email_enabled_since := now();
+  else
+    new.email_enabled_since := old.email_enabled_since;
+  end if;
   return new;
 end;
 $$;
@@ -301,13 +319,18 @@ grant update (email_enabled) on public.message_notification_preferences to authe
 -- ---------------------------------------------------------------------------
 -- Delayed email notification functions. Only the service role (Edge Function) may call them.
 -- ---------------------------------------------------------------------------
--- Claims every unread, un-notified message of a conversation/recipient once the oldest one is
--- older than `delay`, so several messages are grouped into one email. Claims expire after
--- `claim_timeout` so a failed run is retried. Messages sent before the recipient last changed
--- their preference are ignored, so re-enabling notifications never emails old messages.
+-- Claims every unread, un-notified message of a conversation/recipient once the oldest eligible
+-- one is older than `delay`, so several messages are grouped into one email (one row is returned
+-- per message; callers group by conversation_id + recipient_id). Rules:
+--   * read messages and messages of bids that are no longer accepted are never claimed
+--   * messages sent while the recipient had emails disabled are never claimed
+--   * claims are serialized with an advisory lock, so concurrent runs cannot claim the same rows
+--   * a claim expires after `claim_timeout` so a crashed run is retried; failed sends are retried
+--     at most `max_attempts` times
 create function public.claim_message_email_batches(
   delay interval default interval '5 minutes',
-  claim_timeout interval default interval '15 minutes'
+  claim_timeout interval default interval '15 minutes',
+  max_attempts smallint default 5
 )
 returns table (
   message_id uuid,
@@ -324,6 +347,8 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
+  perform pg_advisory_xact_lock(hashtextextended('claim_message_email_batches', 0));
+
   return query
   with candidates as (
     select
@@ -342,16 +367,18 @@ begin
     join public.campaigns on campaigns.id = bids.campaign_id
     where messages.read_at is null
       and messages.email_notified_at is null
+      and messages.email_attempts < max_attempts
       and (messages.email_claimed_at is null or messages.email_claimed_at < now() - claim_timeout)
       and bids.status = 'accepted'
   ), eligible as (
-    select candidates.*
+    select candidates.*, users.email::text as recipient_email
     from candidates
+    join auth.users users on users.id = candidates.recipient_id and users.email is not null
     where not exists (
       select 1
       from public.message_notification_preferences preferences
       where preferences.user_id = candidates.recipient_id
-        and (not preferences.email_enabled or candidates.created_at <= preferences.updated_at)
+        and (not preferences.email_enabled or candidates.created_at < preferences.email_enabled_since)
     )
   ), due as (
     select distinct eligible.conversation_id, eligible.recipient_id
@@ -373,7 +400,7 @@ begin
     eligible.conversation_id,
     eligible.bid_id,
     eligible.recipient_id,
-    users.email::text,
+    eligible.recipient_email,
     coalesce(
       case when eligible.sent_by_creator
         then (select creator_profiles.display_name from public.creator_profiles where creator_profiles.id = eligible.sender_id)
@@ -383,12 +410,11 @@ begin
     ),
     eligible.campaign_title
   from claimed
-  join eligible on eligible.message_id = claimed.id
-  join auth.users users on users.id = eligible.recipient_id
-  where users.email is not null;
+  join eligible on eligible.message_id = claimed.id;
 end;
 $$;
 
+-- Marks a batch as emailed. Messages read in the meantime are still marked so they are not retried.
 create function public.complete_message_email_batch(message_ids uuid[])
 returns void
 language sql
@@ -400,6 +426,7 @@ as $$
   where id = any (message_ids) and email_notified_at is null;
 $$;
 
+-- Releases a failed batch for retry (counts an attempt).
 create function public.release_message_email_claim(message_ids uuid[])
 returns void
 language sql
@@ -407,14 +434,15 @@ security definer
 set search_path = ''
 as $$
   update public.messages
-  set email_claimed_at = null
+  set email_claimed_at = null,
+      email_attempts = email_attempts + 1
   where id = any (message_ids) and email_notified_at is null;
 $$;
 
-revoke all on function public.claim_message_email_batches(interval, interval) from public, anon, authenticated;
+revoke all on function public.claim_message_email_batches(interval, interval, smallint) from public, anon, authenticated;
 revoke all on function public.complete_message_email_batch(uuid[]) from public, anon, authenticated;
 revoke all on function public.release_message_email_claim(uuid[]) from public, anon, authenticated;
-grant execute on function public.claim_message_email_batches(interval, interval) to service_role;
+grant execute on function public.claim_message_email_batches(interval, interval, smallint) to service_role;
 grant execute on function public.complete_message_email_batch(uuid[]) to service_role;
 grant execute on function public.release_message_email_claim(uuid[]) to service_role;
 

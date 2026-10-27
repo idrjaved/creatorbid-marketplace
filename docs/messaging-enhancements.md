@@ -85,12 +85,33 @@ Prefer storing the secret in Supabase Vault rather than inline. Remove the sched
   conversation to that recipient are grouped into a single email.
 - Emails contain the sender's display name, the campaign name and a link to `/messages?bidId=…`;
   never the message text or attachment names.
-- Each message is claimed atomically (`email_claimed_at`) and marked `email_notified_at` after the
-  provider accepts the email, so concurrent runs do not duplicate emails. Failed sends release the
-  claim and are retried on the next run; the provider call also uses an idempotency key.
-- Users can switch emails off/on with the checkbox on the Messages page. Messages sent before a
-  user last changed the preference are never emailed.
+- Claims are serialized with a Postgres advisory lock and each message is claimed with a conditional
+  `UPDATE` (`email_claimed_at`), so overlapping scheduled runs cannot claim the same message. It is
+  marked `email_notified_at` once the provider accepts the email. The provider call also uses an
+  idempotency key.
+- A failed send releases the claim and counts an attempt (`email_attempts`); it is retried on the
+  next run, up to 5 attempts. A run that crashes after claiming is retried after 15 minutes.
+  If the email was sent but could not be marked as notified, that retry can send a second email.
+- Messages that already existed when the migration is applied are marked as notified and never
+  emailed.
+- Users can switch emails off/on with the checkbox on the Messages page. Messages sent while emails
+  were off are never emailed, even after re-enabling. Every message sent after (re-)enabling is
+  eligible, and saving an unchanged preference does not affect pending messages.
+- Messages read before the email is sent are skipped. A message read in the few seconds between
+  being claimed and the provider call can still be included in that one email.
+- Recipients without an email address are skipped.
 - Bids that are no longer `accepted` are skipped.
+
+## SQL tests
+
+`supabase/tests/run-messaging-tests.sh` applies both migrations to a scratch PostgreSQL database
+(using stand-ins for the Supabase schemas in `supabase/tests/stub_supabase.sql`) and checks the
+notification rules, the existing security policies and concurrent claims. Never run it against a
+Supabase project:
+
+```bash
+PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run-messaging-tests.sh
+```
 
 ## Testing checklist
 
