@@ -16,6 +16,7 @@ import { Route as BrandIndexRouteImport } from './routes/brand.index'
 import { Route as BrandProposalsRouteImport } from './routes/brand.proposals'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
 import { Route as CampaignsIdRouteImport } from './routes/campaigns.$id'
+import { Route as CreatorApplicationsRouteImport } from './routes/creator.applications'
 import { Route as SignupBrandRouteImport } from './routes/signup.brand'
 import { Route as SignupCreatorRouteImport } from './routes/signup.creator'
 import { Route as BrandCampaignsNewRouteImport } from './routes/brand.campaigns.new'
@@ -56,6 +57,11 @@ const CampaignsIdRoute = CampaignsIdRouteImport.update({
   path: '/campaigns/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CreatorApplicationsRoute = CreatorApplicationsRouteImport.update({
+  id: '/applications',
+  path: '/applications',
+  getParentRoute: () => CreatorRoute,
+} as any)
 const SignupBrandRoute = SignupBrandRouteImport.update({
   id: '/signup/brand',
   path: '/signup/brand',
@@ -79,10 +85,11 @@ const CampaignsIdBidRoute = CampaignsIdBidRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/creator': typeof CreatorRoute
+  '/creator': typeof CreatorRouteWithChildren
   '/login': typeof LoginRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
+  '/creator/applications': typeof CreatorApplicationsRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand/': typeof BrandIndexRoute
@@ -92,10 +99,11 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/creator': typeof CreatorRoute
+  '/creator': typeof CreatorRouteWithChildren
   '/login': typeof LoginRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
+  '/creator/applications': typeof CreatorApplicationsRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand': typeof BrandIndexRoute
@@ -106,10 +114,11 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/creator': typeof CreatorRoute
+  '/creator': typeof CreatorRouteWithChildren
   '/login': typeof LoginRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
+  '/creator/applications': typeof CreatorApplicationsRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand/': typeof BrandIndexRoute
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/brand/proposals'
     | '/campaigns/$id'
+    | '/creator/applications'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand/'
@@ -138,6 +148,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/brand/proposals'
     | '/campaigns/$id'
+    | '/creator/applications'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand'
@@ -151,6 +162,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/brand/proposals'
     | '/campaigns/$id'
+    | '/creator/applications'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand/'
@@ -161,7 +173,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  CreatorRoute: typeof CreatorRoute
+  CreatorRoute: typeof CreatorRouteWithChildren
   LoginRoute: typeof LoginRoute
   BrandProposalsRoute: typeof BrandProposalsRoute
   CampaignsIdRoute: typeof CampaignsIdRoute
@@ -224,6 +236,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CampaignsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/creator/applications': {
+      id: '/creator/applications'
+      path: '/applications'
+      fullPath: '/creator/applications'
+      preLoaderRoute: typeof CreatorApplicationsRouteImport
+      parentRoute: typeof CreatorRoute
+    }
     '/signup/brand': {
       id: '/signup/brand'
       path: '/signup/brand'
@@ -255,9 +274,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface CreatorRouteChildren {
+  CreatorApplicationsRoute: typeof CreatorApplicationsRoute
+}
+
+const CreatorRouteChildren: CreatorRouteChildren = {
+  CreatorApplicationsRoute: CreatorApplicationsRoute,
+}
+
+const CreatorRouteWithChildren =
+  CreatorRoute._addFileChildren(CreatorRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  CreatorRoute: CreatorRoute,
+  CreatorRoute: CreatorRouteWithChildren,
   LoginRoute: LoginRoute,
   BrandProposalsRoute: BrandProposalsRoute,
   CampaignsIdRoute: CampaignsIdRoute,
