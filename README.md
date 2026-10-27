@@ -24,3 +24,8 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## AI issue queue
+
+To configure automatic dispatch of queued issues to Copilot coding agent, see
+[the queue setup guide](./.github/AI-ISSUE-QUEUE.md).
