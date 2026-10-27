@@ -65,8 +65,8 @@ export function SiteHeader() {
         <Link
           key={link.to}
           to={link.to}
-          className="text-muted-foreground hover:text-foreground"
-          activeProps={{ className: "text-foreground font-semibold" }}
+          className="rounded-md py-2 text-muted-foreground transition-colors hover:text-foreground"
+          activeProps={{ className: "font-semibold text-primary" }}
         >
           {link.label}
         </Link>
@@ -74,11 +74,11 @@ export function SiteHeader() {
 
       {loggedIn ? (
         <>
-          <Link to={dashboard.to} className="text-muted-foreground hover:text-foreground">
+          <Link to={dashboard.to} className="text-muted-foreground transition-colors hover:text-foreground">
             {dashboard.label}
           </Link>
           <button
-            className="text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground transition-colors hover:text-foreground"
             onClick={async () => {
               await supabase.auth.signOut();
 setOpen(false);
@@ -90,7 +90,7 @@ navigate({ to: "/" });
         </>
       ) : (
         <>
-          <Link to="/login" className="text-muted-foreground hover:text-foreground">
+          <Link to="/login" className="text-muted-foreground transition-colors hover:text-foreground">
             Log in
           </Link>
           <Link to="/signup/brand" className="btn btn-outline py-2">
@@ -105,9 +105,9 @@ navigate({ to: "/" });
   );
 
   return (
-    <header className="border-b bg-background/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-        <Link to="/" className="font-display text-xl font-semibold">
+    <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
+        <Link to="/" className="font-display text-xl font-bold tracking-tight">
           Creator<span className="text-primary">Bid</span>
         </Link>
 
@@ -118,6 +118,7 @@ navigate({ to: "/" });
         <button
           className="md:hidden"
           aria-label="Menu"
+          aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
           {open ? <X /> : <Menu />}
@@ -126,7 +127,8 @@ navigate({ to: "/" });
 
       {open && (
         <nav
-          className="flex flex-col gap-3 border-t px-5 py-4 text-sm md:hidden"
+          aria-label="Mobile navigation"
+          className="flex flex-col gap-3 border-t bg-background px-5 py-4 text-sm md:hidden"
           onClick={() => setOpen(false)}
         >
           {navigation}
@@ -138,8 +140,8 @@ navigate({ to: "/" });
 
 export function SiteFooter() {
   return (
-    <footer className="border-t">
-      <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-3 px-5 py-8 text-sm text-muted-foreground">
+    <footer className="border-t bg-background">
+      <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-5 py-8 text-sm text-muted-foreground lg:px-8">
         <span>© 2026 CreatorBid</span>
         <span>Creator and brand accounts are connected.</span>
       </div>

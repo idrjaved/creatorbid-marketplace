@@ -88,7 +88,7 @@ function CreatorApplications() {
 
       const brandIds = [...new Set((campaigns ?? []).map((campaign) => campaign.brand_id))];
       const { data: brands, error: brandsError } = brandIds.length
-        ? await supabase.from("brand_profiles").select("id, company_name").in("id", brandIds)
+        ? await supabase.from("campaign_brand_names").select("id, company_name").in("id", brandIds)
         : { data: [], error: null };
 
       if (brandsError) {
@@ -131,7 +131,7 @@ function CreatorApplications() {
         { to: "/campaigns", label: "Browse campaigns" },
       ]}
     >
-      <Panel title="Campaign applications">
+      <Panel title="Campaign applications" action={<span className="text-sm text-muted-foreground">{applications.length} total</span>}>
         {loading ? (
           <p>Loading your applications...</p>
         ) : message ? (
@@ -166,11 +166,11 @@ function CreatorApplications() {
             ) : filteredApplications.length === 0 ? (
               <p>No applications match this status filter.</p>
             ) : (
-              <div className="divide-y">
+              <div className="divide-y rounded-xl border px-4 sm:px-5">
                 {filteredApplications.map((application) => (
                   <article
                     key={application.id}
-                    className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0">
                       <h2 className="font-semibold">{application.campaign?.title ?? "Campaign"}</h2>
@@ -185,7 +185,7 @@ function CreatorApplications() {
                       <span className="font-semibold">
                         ${Number(application.price_usd).toLocaleString()}
                       </span>
-                      <span className="rounded bg-secondary px-2 py-1 text-sm capitalize">
+                      <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold capitalize text-accent-foreground">
                         {getApplicationStatus(application.status)}
                       </span>
                       {application.campaign && (

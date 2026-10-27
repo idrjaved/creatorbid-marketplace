@@ -23,4 +23,13 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).toBe("/creator_/applications");
     expect(matches.map((match) => match.routeId)).not.toContain("/creator");
   });
+
+  it.each([
+    ["/forgot-password", "/forgot-password"],
+    ["/reset-password", "/reset-password"],
+  ])("matches the %s authentication route", (path, routeId) => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    expect(router.matchRoutes(path).at(-1)?.routeId).toBe(routeId);
+  });
 });

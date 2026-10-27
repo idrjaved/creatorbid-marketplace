@@ -3,6 +3,7 @@ import { useState } from "react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { supabase } from "@/lib/supabase";
+import { withCampaignBrandId } from "@/lib/campaign-brands";
 import { PLATFORMS, NICHES } from "@/lib/types";
 
 export const Route = createFileRoute("/brand/campaigns/new")({
@@ -42,16 +43,17 @@ function NewCampaign() {
       return;
     }
 
-    const { error } = await supabase.from("campaigns").insert({
-      brand_id: user.id,
-      title,
-      description,
-      platform,
-      niche,
-      budget_usd: budget,
-      deadline,
-      status: "open",
-    });
+    const { error } = await supabase.from("campaigns").insert(
+      withCampaignBrandId(user.id, {
+        title,
+        description,
+        platform,
+        niche,
+        budget_usd: budget,
+        deadline,
+        status: "open",
+      }),
+    );
 
     setSaving(false);
 

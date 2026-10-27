@@ -5,6 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Field } from "@/components/forms/Field";
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { loginSchema } from "@/lib/schemas";
 import { supabase } from "@/lib/supabase";
 
@@ -50,13 +51,6 @@ function LoginPage() {
       });
 
       if (error) throw error;
-      console.log(
-  "Login session established:",
-  Boolean(data.session),
-  "User ID:",
-  data.user?.id
-);
-
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("role")
@@ -87,14 +81,17 @@ function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-5 py-14">
-      <h1 className="text-3xl font-semibold">Welcome back</h1>
-      <p className="mt-2 text-muted-foreground">
+    <div className="mx-auto max-w-lg px-5 py-12 sm:py-16">
+      <div className="mb-7 text-center">
+      <p className="mb-3 text-sm font-semibold text-primary">CreatorBid account</p>
+      <h1 className="text-3xl font-semibold sm:text-4xl">Welcome back</h1>
+      <p className="mt-3 text-muted-foreground">
         One log-in for brands and creators.
       </p>
+      </div>
 
       <form
-        className="mt-8 space-y-4 rounded-xl border bg-card p-6 shadow-card"
+        className="space-y-5 rounded-2xl border bg-card p-6 shadow-card sm:p-8"
         onSubmit={handleSubmit(onSubmit)}
         noValidate
       >
@@ -113,14 +110,18 @@ function LoginPage() {
           htmlFor="password"
           error={errors.password?.message}
         >
-          <input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="current-password"
-            className="field-input"
             {...register("password")}
           />
         </Field>
+
+        <div className="-mt-2 text-right">
+          <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+            Forgot password?
+          </Link>
+        </div>
 
         {message && (
           <p role="status" aria-live="polite" className="text-sm break-words">
@@ -137,7 +138,7 @@ function LoginPage() {
         </button>
       </form>
 
-      <p className="mt-6 text-sm text-muted-foreground">
+      <p className="mt-6 text-center text-sm text-muted-foreground">
         New here?{" "}
         <Link to="/signup/brand" className="text-primary hover:underline">
           Join as a brand

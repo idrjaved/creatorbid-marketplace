@@ -8,11 +8,41 @@ const optionalUrl = z
   .url("Enter a full link starting with https://")
   .or(z.literal(""));
 
-export const signupSchema = z.object({
-  name: z.string().trim().min(2, "Enter at least 2 characters").max(100),
+export const signupSchema = z
+  .object({
+    name: z.string().trim().min(2, "Enter at least 2 characters").max(100),
+    email: z.string().trim().email("Enter a valid email").max(255),
+    password: z.string().min(8, "Use at least 8 characters").max(72),
+    confirmPassword: z.string(),
+  })
+  .superRefine(({ password, confirmPassword }, ctx) => {
+    if (password !== confirmPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["confirmPassword"],
+        message: "Passwords do not match",
+      });
+    }
+  });
+
+export const forgotPasswordSchema = z.object({
   email: z.string().trim().email("Enter a valid email").max(255),
-  password: z.string().min(8, "Use at least 8 characters").max(72),
 });
+
+export const resetPasswordSchema = z
+  .object({
+    password: z.string().min(8, "Use at least 8 characters").max(72),
+    confirmPassword: z.string(),
+  })
+  .superRefine(({ password, confirmPassword }, ctx) => {
+    if (password !== confirmPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["confirmPassword"],
+        message: "Passwords do not match",
+      });
+    }
+  });
 
 export const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email").max(255),

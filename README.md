@@ -48,6 +48,51 @@ The application-tracking migration expects the existing `public.bids`, `public.c
 
 This migration does not create or alter application records and is not applied automatically by the app.
 
+### Enable campaign publisher names
+
+Campaign creation stores the authenticated brand user ID in `campaigns.brand_id`, and the brand profile upsert stores that same ID in `brand_profiles.id`. Profile names use the `company_name` column. The app reads this association from the authenticated-only `campaign_brand_names` view.
+
+Vercel does not apply Supabase migrations. To create or repair the view, open the Supabase project used by the preview in **Dashboard → SQL Editor**, paste the complete contents of [`20261027220000_campaign_brand_attribution_diagnostics.sql`](./supabase/migrations/20261027220000_campaign_brand_attribution_diagnostics.sql), and run it. The script replaces only the view, exposes only IDs and company names for profiles referenced by campaigns, grants access to authenticated users, and reloads the PostgREST schema cache. It does not change campaign/profile data, base-table schema, or existing `brand_profiles` RLS policies.
+
+If existing campaigns still show the fallback, first run this read-only diagnostic in SQL Editor:
+
+```sql
+select
+  c.id as campaign_id,
+  c.title,
+  c.brand_id as campaign_brand_id,
+  bp.id as matched_brand_profile_id,
+  bp.company_name
+from public.campaigns as c
+left join public.brand_profiles as bp on bp.id = c.brand_id
+where c.status = 'open'
+  and (
+    bp.id is null
+    or nullif(btrim(bp.company_name), '') is null
+  )
+order by c.created_at desc;
+```
+
+Rows returned indicate either a missing profile/name or an ID mismatch; the repository contains no trustworthy alternate key to infer the correct brand for those rows. Do not bulk-update IDs based on company-name guesses. After independently confirming the correct brand account for a specific campaign, an operator can backfill that one row transactionally:
+
+```sql
+begin;
+
+update public.campaigns
+set brand_id = '<confirmed-brand-user-uuid>'
+where id = '<campaign-uuid>'
+  and brand_id = '<current-brand-id>'
+returning id, title, brand_id;
+
+-- Commit only after verifying the returned row; otherwise run ROLLBACK.
+```
+
+The update is not run by the app or migration. New campaigns use the authenticated user ID, so their profile association is created consistently.
+
+### Configure password recovery
+
+Password reset emails return to `/reset-password` on the same origin that requested the email. In the Supabase Dashboard, open **Authentication → URL Configuration** and add the production URL (`https://<production-domain>/reset-password`) and the exact `/reset-password` URL for each approved Vercel preview origin to **Redirect URLs**. Keep the project **Site URL** set to the production origin. No database migration or application of auth settings is performed by this repository.
+
 ## AI issue queue
 
 To configure automatic dispatch of queued issues to Copilot coding agent, see
