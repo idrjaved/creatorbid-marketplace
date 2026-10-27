@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { filterApplications, getApplicationStatus } from "./application-tracking";
+import {
+  countApplicationsByCampaign,
+  filterApplications,
+  filterCampaignsByApplicationStatus,
+  getApplicationStatus,
+  getCreatorProfileUrl,
+} from "./application-tracking";
 
 const applications = [
   { id: "pending", status: "pending" },
@@ -26,5 +32,58 @@ describe("creator application filters", () => {
     expect(filterApplications([{ id: "legacy", status: "declined" }], "rejected")).toEqual([
       { id: "legacy", status: "declined" },
     ]);
+  });
+
+  it("uses only safe HTTP URLs for creator profile links", () => {
+    expect(
+      getCreatorProfileUrl({
+        tiktok: "javascript:alert(1)",
+        instagram: "https://instagram.com/creator",
+        youtube: null,
+      }),
+    ).toBe("https://instagram.com/creator");
+    expect(
+      getCreatorProfileUrl({ tiktok: null, instagram: "data:text/html,test", youtube: null }),
+    ).toBeNull();
+  });
+
+  it("counts applications by campaign", () => {
+    expect(
+      countApplicationsByCampaign([
+        { campaign_id: "campaign-a" },
+        { campaign_id: "campaign-a" },
+        { campaign_id: "campaign-b" },
+      ]),
+    ).toEqual(
+      new Map([
+        ["campaign-a", 2],
+        ["campaign-b", 1],
+      ]),
+    );
+  });
+
+  it("hides campaigns without matching pending or rejected applications", () => {
+    const campaigns = [{ id: "campaign-a" }, { id: "campaign-b" }, { id: "campaign-c" }];
+    const applications = [
+      { campaign_id: "campaign-a", status: "pending" },
+      { campaign_id: "campaign-b", status: "accepted" },
+      { campaign_id: "campaign-c", status: "declined" },
+    ];
+
+    expect(filterCampaignsByApplicationStatus(campaigns, applications, "pending")).toEqual([
+      campaigns[0],
+    ]);
+    expect(filterCampaignsByApplicationStatus(campaigns, applications, "rejected")).toEqual([
+      campaigns[2],
+    ]);
+    expect(filterCampaignsByApplicationStatus(campaigns, [], "rejected")).toEqual([]);
+  });
+
+  it("preserves the All and Accepted campaign views", () => {
+    const campaigns = [{ id: "campaign-a" }, { id: "campaign-b" }];
+    const applications = [{ campaign_id: "campaign-a", status: "accepted" }];
+
+    expect(filterCampaignsByApplicationStatus(campaigns, applications, "all")).toBe(campaigns);
+    expect(filterCampaignsByApplicationStatus(campaigns, applications, "accepted")).toBe(campaigns);
   });
 });
