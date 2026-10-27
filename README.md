@@ -25,7 +25,18 @@ npm i
 npm run dev
 ```
 
-Apply the SQL migration in `supabase/migrations` to your Supabase project before using saved campaigns.
+### Enable saved campaigns
+
+Vercel deployments do not apply Supabase migrations. Apply
+[`20261027170000_saved_campaigns.sql`](./supabase/migrations/20261027170000_saved_campaigns.sql)
+once to the Supabase project used by the preview or deployment:
+
+1. In Vercel, check `VITE_SUPABASE_URL` for the preview environment to identify its Supabase project.
+2. Open that project in the Supabase Dashboard and go to **SQL Editor**.
+3. If `public.saved_campaigns` does not exist, create a query, paste the complete migration SQL, and run it. The migration creates the table, enables row-level security, adds creator-only policies, grants authenticated users only the required operations, and requests a PostgREST schema-cache reload.
+4. In **Table Editor**, verify `saved_campaigns` exists and RLS is enabled. Its policies should allow only authenticated users whose `profiles.role` is `creator` to read, insert, or delete rows where `creator_id` equals their user ID.
+
+Run the migration only once. If the table already exists but the application still reports that it is missing from the schema cache, do not rerun the `CREATE TABLE` migration; run `NOTIFY pgrst, 'reload schema';` in SQL Editor instead, then retry the preview.
 
 ## AI issue queue
 

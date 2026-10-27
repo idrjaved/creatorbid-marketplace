@@ -51,3 +51,5 @@ create policy "Creators can remove their own saved campaigns"
 
 revoke all on public.saved_campaigns from anon, public;
 grant select, insert, delete on public.saved_campaigns to authenticated;
+
+notify pgrst, 'reload schema';
