@@ -222,27 +222,6 @@ function CreatorDashboard() {
       return;
     }
 
-    const { error: metadataError } = await supabase.auth.updateUser({
-      data: { bio: values.bio.trim(), location: values.location.trim() },
-    });
-
-    if (metadataError) {
-      setMessage(
-        `Your profile was saved, but your bio and location could not be saved: ${metadataError.message}`,
-      );
-    }
-
-    if (savedProfile.avatarPath && savedProfile.avatarPath !== nextAvatarPath) {
-      const { error: removeError } = await supabase.storage
-        .from(CREATOR_AVATAR_BUCKET)
-        .remove([savedProfile.avatarPath]);
-      if (removeError) {
-        setMessage(
-          `Your profile was saved, but the previous picture could not be removed: ${removeError.message}`,
-        );
-      }
-    }
-
     const avatarUrl = nextAvatarPath
       ? supabase.storage.from(CREATOR_AVATAR_BUCKET).getPublicUrl(nextAvatarPath).data.publicUrl
       : null;
@@ -269,11 +248,34 @@ function CreatorDashboard() {
       portfolio: values.portfolioUrl ? [{ title: "Portfolio", url: values.portfolioUrl }] : [],
       askingRateUsd: Number(values.askingRateUsd),
     });
-    reset(values);
+
+    let cleanupMessage = "";
+    if (savedProfile.avatarPath && savedProfile.avatarPath !== nextAvatarPath) {
+      const { error: removeError } = await supabase.storage
+        .from(CREATOR_AVATAR_BUCKET)
+        .remove([savedProfile.avatarPath]);
+      if (removeError) {
+        cleanupMessage = `Your profile was saved, but the previous picture could not be removed: ${removeError.message}`;
+      }
+    }
+
     setSelectedAvatar(null);
     setAvatarRemoved(false);
+
+    const { error: metadataError } = await supabase.auth.updateUser({
+      data: { bio: values.bio.trim(), location: values.location.trim() },
+    });
+
+    if (metadataError) {
+      setMessage(
+        `Your profile was saved, but your bio and location could not be saved: ${metadataError.message}`,
+      );
+      return;
+    }
+
+    reset(values);
     setIsEditing(false);
-    if (!metadataError) setMessage("Creator profile saved successfully.");
+    setMessage(cleanupMessage || "Creator profile saved successfully.");
   });
 
   const values = watch();
@@ -429,12 +431,13 @@ function CreatorDashboard() {
                   className="peer sr-only"
                   aria-describedby="avatarHelp"
                   onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
+                    const input = event.currentTarget;
+                    const file = input.files?.[0];
                     if (!file) return;
+                    input.value = "";
                     const error = getCreatorAvatarError(file);
                     if (error) {
                       setMessage(error);
-                      event.currentTarget.value = "";
                       return;
                     }
                     setMessage("");
