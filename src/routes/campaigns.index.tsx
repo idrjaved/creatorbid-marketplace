@@ -32,6 +32,7 @@ function CampaignMarketplace() {
   const [creatorId, setCreatorId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [publisherMessage, setPublisherMessage] = useState("");
   const [savedCampaignMessage, setSavedCampaignMessage] = useState("");
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("");
@@ -149,7 +150,18 @@ function CampaignMarketplace() {
       setCampaigns(attachCampaignBrandNames(campaignRows, brandNames));
       setSavedCampaigns(attachCampaignBrandNames(savedCampaignRows, brandNames));
       if (brandProfilesError) {
+        setPublisherMessage(
+          "Publisher names could not load. Confirm the campaign brand attribution migration is applied.",
+        );
         setSavedCampaignMessage("Some company names could not be loaded.");
+      } else if (
+        [...campaignRows, ...savedCampaignRows].some(
+          ({ brand_id }) => !brandNames.get(brand_id)?.trim(),
+        )
+      ) {
+        setPublisherMessage(
+          "Some campaigns have no matching brand profile or company name. Check their brand IDs in Supabase.",
+        );
       }
       setLoading(false);
     }
@@ -320,6 +332,12 @@ function CampaignMarketplace() {
                 </button>
               )}
             </div>
+
+            {publisherMessage && (
+              <p role="status" className="mt-3 text-sm text-amber-700">
+                {publisherMessage}
+              </p>
+            )}
 
             {campaigns.length === 0 ? (
               <p className="mt-4">No open campaigns are available right now.</p>

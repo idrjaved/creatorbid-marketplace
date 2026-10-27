@@ -88,7 +88,7 @@ function CreatorApplications() {
 
       const brandIds = [...new Set((campaigns ?? []).map((campaign) => campaign.brand_id))];
       const { data: brands, error: brandsError } = brandIds.length
-        ? await supabase.from("brand_profiles").select("id, company_name").in("id", brandIds)
+        ? await supabase.from("campaign_brand_names").select("id, company_name").in("id", brandIds)
         : { data: [], error: null };
 
       if (brandsError) {

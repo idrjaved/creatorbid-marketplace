@@ -16,11 +16,13 @@ export const Route = createFileRoute("/campaigns/$id")({
     if (error) throw error;
     if (!data) throw notFound();
 
-    const { data: brandProfile } = await supabase
+    const { data: brandProfile, error: brandProfileError } = await supabase
       .from("campaign_brand_names")
       .select("company_name")
       .eq("id", data.brand_id)
       .maybeSingle();
+
+    if (brandProfileError) throw brandProfileError;
 
     return { ...data, brandName: brandProfile?.company_name?.trim() || "Brand not specified" };
   },
