@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Field } from "@/components/forms/Field";
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { signupSchema } from "@/lib/schemas";
 import type { UserRole } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
@@ -54,12 +55,13 @@ export function SignupForm({ role }: { role: UserRole }) {
     setSubmitting(true);
 
     try {
+      const { name, email, password } = values;
       const { data, error } = await supabase.auth.signUp({
-        email: values.email.trim(),
-        password: values.password,
+        email: email.trim(),
+        password,
         options: {
           data: {
-            full_name: values.name.trim(),
+            full_name: name.trim(),
             role,
           },
         },
@@ -86,16 +88,18 @@ export function SignupForm({ role }: { role: UserRole }) {
   };
 
   return (
-    <div className="mx-auto max-w-md px-5 py-14">
-      <p className="text-xs font-bold uppercase tracking-widest text-primary">
+    <div className="mx-auto max-w-lg px-5 py-12 sm:py-16">
+      <div className="mb-7 text-center">
+      <p className="mb-3 text-sm font-semibold text-primary">
         {role === "brand" ? "For brands" : "For creators"}
       </p>
 
-      <h1 className="mt-2 text-3xl font-semibold">{c.title}</h1>
-      <p className="mt-2 text-muted-foreground">{c.sub}</p>
+      <h1 className="text-3xl font-semibold sm:text-4xl">{c.title}</h1>
+      <p className="mt-3 text-muted-foreground">{c.sub}</p>
+      </div>
 
       <form
-        className="mt-8 space-y-4 rounded-xl border bg-card p-6 shadow-card"
+        className="space-y-5 rounded-2xl border bg-card p-6 shadow-card sm:p-8"
         onSubmit={handleSubmit(onSubmit)}
         noValidate
       >
@@ -124,12 +128,22 @@ export function SignupForm({ role }: { role: UserRole }) {
           error={errors.password?.message}
           help="At least 8 characters"
         >
-          <input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
-            className="field-input"
             {...register("password")}
+          />
+        </Field>
+
+        <Field
+          label="Confirm password"
+          htmlFor="confirmPassword"
+          error={errors.confirmPassword?.message}
+        >
+          <PasswordInput
+            id="confirmPassword"
+            autoComplete="new-password"
+            {...register("confirmPassword")}
           />
         </Field>
 
@@ -148,7 +162,7 @@ export function SignupForm({ role }: { role: UserRole }) {
         </button>
       </form>
 
-      <div className="mt-6 flex justify-between text-sm">
+      <div className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
         <Link to={c.other} className="text-primary hover:underline">
           {c.otherLabel}
         </Link>

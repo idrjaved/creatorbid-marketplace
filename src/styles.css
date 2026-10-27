@@ -5,8 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "Manrope", system-ui, sans-serif;
+  --font-display: "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -34,25 +34,25 @@
 
 :root {
   --radius: 0.75rem;
-  --background: oklch(0.985 0.006 85);
-  --foreground: oklch(0.22 0.03 250);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.21 0.03 258);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.03 250);
-  --primary: oklch(0.42 0.11 175);
-  --primary-foreground: oklch(0.98 0.01 175);
-  --secondary: oklch(0.95 0.015 85);
-  --secondary-foreground: oklch(0.22 0.03 250);
-  --muted: oklch(0.95 0.012 85);
-  --muted-foreground: oklch(0.5 0.025 250);
-  --accent: oklch(0.93 0.05 175);
-  --accent-foreground: oklch(0.3 0.08 175);
-  --highlight: oklch(0.75 0.15 65);
-  --ink: oklch(0.22 0.035 250);
-  --ink-foreground: oklch(0.97 0.01 85);
-  --border: oklch(0.9 0.012 85);
-  --input: oklch(0.9 0.012 85);
-  --ring: oklch(0.42 0.11 175);
-  --shadow-card: 0 1px 2px oklch(0.22 0.03 250 / 6%), 0 12px 32px -12px oklch(0.22 0.03 250 / 18%);
+  --card-foreground: oklch(0.21 0.03 258);
+  --primary: oklch(0.51 0.21 275);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.97 0.01 255);
+  --secondary-foreground: oklch(0.28 0.04 258);
+  --muted: oklch(0.97 0.01 255);
+  --muted-foreground: oklch(0.52 0.025 258);
+  --accent: oklch(0.95 0.035 275);
+  --accent-foreground: oklch(0.4 0.16 275);
+  --highlight: oklch(0.88 0.08 275);
+  --ink: oklch(0.21 0.03 258);
+  --ink-foreground: oklch(0.98 0.005 255);
+  --border: oklch(0.92 0.012 255);
+  --input: oklch(0.9 0.015 255);
+  --ring: oklch(0.58 0.19 275);
+  --shadow-card: 0 1px 2px oklch(0.21 0.03 258 / 4%), 0 12px 32px -16px oklch(0.21 0.03 258 / 14%);
 }
 
 @layer base {
@@ -61,28 +61,35 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
-  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.035em; }
+  button, a { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 }
 
 @utility shadow-card { box-shadow: var(--shadow-card); }
 
 @utility btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  border-radius: var(--radius); padding: 0.7rem 1.4rem; font-size: 0.875rem; font-weight: 600;
-  transition: background-color .15s, opacity .15s;
+  border-radius: 0.625rem; padding: 0.7rem 1.1rem; font-size: 0.875rem; font-weight: 600;
+  transition: background-color .15s, color .15s, box-shadow .15s, transform .15s;
+  &:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   &:disabled { opacity: .5; cursor: not-allowed; }
 }
 @utility btn-primary {
   background: var(--primary); color: var(--primary-foreground);
-  &:hover:not(:disabled) { background: color-mix(in oklab, var(--primary) 88%, black); }
+  box-shadow: 0 1px 2px oklch(0.3 0.1 275 / 18%);
+  &:hover:not(:disabled) { background: color-mix(in oklab, var(--primary) 90%, black); }
 }
 @utility btn-outline {
-  background: var(--card); color: var(--foreground); border: 1px solid color-mix(in oklab, var(--foreground) 20%, transparent);
+  background: var(--card); color: var(--foreground); border: 1px solid var(--border);
   &:hover:not(:disabled) { background: var(--secondary); }
 }
 @utility field-input {
-  width: 100%; border-radius: calc(var(--radius) - 2px); border: 1px solid var(--input);
-  background: var(--card); padding: 0.6rem 0.8rem; font-size: 0.9rem;
-  &:focus { outline: 2px solid var(--ring); outline-offset: 1px; }
+  width: 100%; border-radius: 0.625rem; border: 1px solid var(--input);
+  background: var(--card); padding: 0.7rem 0.85rem; font-size: 0.9rem;
+  transition: border-color .15s, box-shadow .15s;
+  &::placeholder { color: var(--color-muted-foreground); }
+  &:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 15%, transparent); }
 }

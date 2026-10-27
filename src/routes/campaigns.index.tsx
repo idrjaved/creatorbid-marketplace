@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { SaveCampaignButton } from "@/components/campaign/SaveCampaignButton";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { filterMarketplaceCampaigns } from "@/lib/campaign-search";
+import { attachCampaignBrandNames } from "@/lib/campaign-brands";
 import { supabase } from "@/lib/supabase";
 
-type Campaign = {
+type CampaignRecord = {
   id: string;
+  brand_id: string;
   title: string;
   description: string;
   platform: string;
@@ -15,6 +17,7 @@ type Campaign = {
   deadline: string | null;
   status: string;
 };
+type Campaign = CampaignRecord & { brandName: string };
 
 export const Route = createFileRoute("/campaigns/")({
   ssr: false,
@@ -29,6 +32,7 @@ function CampaignMarketplace() {
   const [creatorId, setCreatorId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [publisherMessage, setPublisherMessage] = useState("");
   const [savedCampaignMessage, setSavedCampaignMessage] = useState("");
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("");
@@ -63,6 +67,7 @@ function CampaignMarketplace() {
 
   useEffect(() => {
     async function loadCampaigns() {
+      let savedCampaignRows: CampaignRecord[] = [];
       const {
         data: { user },
         error: authError,
@@ -108,7 +113,7 @@ function CampaignMarketplace() {
         if (savedIds.length > 0) {
           const { data: savedCampaignData, error: savedCampaignDataError } = await supabase
             .from("campaigns")
-            .select("id, title, description, platform, niche, budget_usd, deadline, status")
+            .select("id, brand_id, title, description, platform, niche, budget_usd, deadline, status")
             .in("id", savedIds);
 
           if (savedCampaignDataError) {
@@ -116,23 +121,48 @@ function CampaignMarketplace() {
               `Could not load saved campaigns: ${savedCampaignDataError.message}`,
             );
           } else {
-            setSavedCampaigns((savedCampaignData ?? []) as Campaign[]);
+            savedCampaignRows = (savedCampaignData ?? []) as CampaignRecord[];
           }
         }
       }
 
       const { data, error } = await supabase
         .from("campaigns")
-        .select("id, title, description, platform, niche, budget_usd, deadline, status")
+        .select("id, brand_id, title, description, platform, niche, budget_usd, deadline, status")
         .eq("status", "open")
         .order("created_at", { ascending: false });
 
       if (error) {
         setMessage(`Could not load campaigns: ${error.message}`);
-      } else {
-        setCampaigns((data ?? []) as Campaign[]);
       }
 
+      const campaignRows = (data ?? []) as CampaignRecord[];
+      const brandIds = [...new Set(
+        [...campaignRows, ...savedCampaignRows]
+          .map(({ brand_id }) => brand_id)
+          .filter(Boolean),
+      )];
+      const { data: brandProfiles, error: brandProfilesError } = brandIds.length
+        ? await supabase.from("campaign_brand_names").select("id, company_name").in("id", brandIds)
+        : { data: [], error: null };
+      const brandNames = new Map((brandProfiles ?? []).map(({ id, company_name }) => [id, company_name]));
+
+      setCampaigns(attachCampaignBrandNames(campaignRows, brandNames));
+      setSavedCampaigns(attachCampaignBrandNames(savedCampaignRows, brandNames));
+      if (brandProfilesError) {
+        setPublisherMessage(
+          "Publisher names could not load. Confirm the campaign brand attribution migration is applied.",
+        );
+        setSavedCampaignMessage("Some company names could not be loaded.");
+      } else if (
+        [...campaignRows, ...savedCampaignRows].some(
+          ({ brand_id }) => !brandNames.get(brand_id)?.trim(),
+        )
+      ) {
+        setPublisherMessage(
+          "Some campaigns have no matching brand profile or company name. Check their brand IDs in Supabase.",
+        );
+      }
       setLoading(false);
     }
 
@@ -189,21 +219,24 @@ function CampaignMarketplace() {
     <DashboardShell
       title="Campaign marketplace"
       items={[
-        { to: "/campaigns/", label: "Browse campaigns" },
+        { to: "/campaigns", label: "Browse campaigns" },
         { to: "/creator", label: "My creator profile" },
         { to: "/creator/applications", label: "My Applications" },
       ]}
     >
-      <Panel title="Open campaigns">
+      <Panel
+        title="Find your next partnership"
+        action={<span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">Creator marketplace</span>}
+      >
         {loading ? (
-          <p>Loading campaigns...</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">Loading campaigns...</p>
         ) : message ? (
           <p role="status">{message}</p>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 rounded-xl bg-secondary/60 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
               <div className="sm:col-span-2 lg:col-span-4">
-                <label htmlFor="campaign-search" className="mb-1 block text-sm font-medium">
+                <label htmlFor="campaign-search" className="mb-2 block text-sm font-semibold">
                   Search campaigns
                 </label>
                 <input
@@ -216,7 +249,7 @@ function CampaignMarketplace() {
                 />
               </div>
               <div>
-                <label htmlFor="campaign-platform" className="mb-1 block text-sm font-medium">
+                <label htmlFor="campaign-platform" className="mb-2 block text-sm font-semibold">
                   Platform
                 </label>
                 <select
@@ -234,7 +267,7 @@ function CampaignMarketplace() {
                 </select>
               </div>
               <div>
-                <label htmlFor="campaign-category" className="mb-1 block text-sm font-medium">
+                <label htmlFor="campaign-category" className="mb-2 block text-sm font-semibold">
                   Category
                 </label>
                 <select
@@ -252,7 +285,7 @@ function CampaignMarketplace() {
                 </select>
               </div>
               <fieldset className="sm:col-span-2">
-                <legend className="mb-1 text-sm font-medium">Budget (USD)</legend>
+                <legend className="mb-2 text-sm font-semibold">Budget (USD)</legend>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="campaign-min-budget" className="sr-only">
@@ -289,7 +322,7 @@ function CampaignMarketplace() {
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-              <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+              <p role="status" aria-live="polite" className="text-sm font-medium text-muted-foreground">
                 {filteredCampaigns.length}{" "}
                 {filteredCampaigns.length === 1 ? "campaign" : "campaigns"}
               </p>
@@ -300,12 +333,18 @@ function CampaignMarketplace() {
               )}
             </div>
 
+            {publisherMessage && (
+              <p role="status" className="mt-3 text-sm text-amber-700">
+                {publisherMessage}
+              </p>
+            )}
+
             {campaigns.length === 0 ? (
               <p className="mt-4">No open campaigns are available right now.</p>
             ) : filteredCampaigns.length === 0 ? (
               <p className="mt-4">No campaigns match your search and filters.</p>
             ) : (
-              <div className="mt-2 divide-y">
+              <div className="mt-5 divide-y rounded-xl border px-4 sm:px-5">
                 {filteredCampaigns.map((campaign) => (
                   <CampaignRow
                     key={campaign.id}
@@ -322,7 +361,7 @@ function CampaignMarketplace() {
       </Panel>
 
       {!loading && !message && (
-        <Panel title="Saved campaigns">
+        <Panel title="Saved campaigns" action={<span className="text-sm text-muted-foreground">{savedCampaigns.length} saved</span>}>
           {savedCampaignMessage && <p role="status">{savedCampaignMessage}</p>}
           {!savedCampaignMessage && savedCampaigns.length === 0 ? (
             <p>You haven&apos;t saved any campaigns yet.</p>
@@ -357,19 +396,22 @@ function CampaignRow({
   onToggle: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+    <div className="flex flex-col items-start justify-between gap-4 py-5 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
-        <h2 className="font-semibold">{campaign.title}</h2>
+        <h2 className="font-semibold leading-snug">{campaign.title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Posted by: {campaign.brandName}
+        </p>
         <p className="mt-1 text-sm text-muted-foreground">
           {campaign.platform} · {campaign.niche || "General"}
         </p>
-        <p className="mt-2 text-sm">{campaign.description}</p>
+        <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{campaign.description}</p>
         <p className="mt-1 text-sm text-muted-foreground">
           Deadline: {campaign.deadline || "Not specified"}
         </p>
       </div>
 
-      <div className="font-semibold">${Number(campaign.budget_usd).toLocaleString()}</div>
+      <div className="text-lg font-semibold tracking-tight">${Number(campaign.budget_usd).toLocaleString()}</div>
 
       <div className="flex flex-wrap items-center gap-2">
         <SaveCampaignButton

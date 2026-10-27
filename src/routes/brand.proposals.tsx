@@ -294,9 +294,9 @@ setLoading(false);
                       : "No applications yet."}
                   </p>
                 ) : (
-                  <div className="divide-y">
+                  <div className="divide-y rounded-xl border px-4 sm:px-5">
                     {campaignBids.map((bid) => (
-                      <article key={bid.id} className="space-y-3 py-4">
+                      <article key={bid.id} className="space-y-3 py-5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="font-semibold">
@@ -340,7 +340,7 @@ setLoading(false);
                               Submitted: {new Date(bid.created_at).toLocaleDateString()}
                             </p>
                           </div>
-                          <span className="rounded bg-secondary px-2 py-1 text-xs capitalize">
+                          <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold capitalize text-accent-foreground">
                             {getApplicationStatus(bid.status)}
                           </span>
                         </div>
