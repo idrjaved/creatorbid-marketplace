@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { SaveCampaignButton } from "@/components/campaign/SaveCampaignButton";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { filterMarketplaceCampaigns } from "@/lib/campaign-search";
 import { supabase } from "@/lib/supabase";
@@ -12,6 +13,7 @@ type Campaign = {
   niche: string | null;
   budget_usd: number;
   deadline: string | null;
+  status: string;
 };
 
 export const Route = createFileRoute("/campaigns/")({
@@ -21,8 +23,13 @@ export const Route = createFileRoute("/campaigns/")({
 
 function CampaignMarketplace() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [savedCampaigns, setSavedCampaigns] = useState<Campaign[]>([]);
+  const [savedCampaignIds, setSavedCampaignIds] = useState<Set<string>>(new Set());
+  const [savingCampaignIds, setSavingCampaignIds] = useState<Set<string>>(new Set());
+  const [creatorId, setCreatorId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [savedCampaignMessage, setSavedCampaignMessage] = useState("");
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("");
   const [niche, setNiche] = useState("");
@@ -85,9 +92,38 @@ function CampaignMarketplace() {
         return;
       }
 
+      setCreatorId(user.id);
+
+      const { data: savedCampaigns, error: savedCampaignsError } = await supabase
+        .from("saved_campaigns")
+        .select("campaign_id")
+        .eq("creator_id", user.id);
+
+      if (savedCampaignsError) {
+        setSavedCampaignMessage(`Could not load saved campaigns: ${savedCampaignsError.message}`);
+      } else {
+        const savedIds = (savedCampaigns ?? []).map(({ campaign_id }) => campaign_id);
+        setSavedCampaignIds(new Set(savedIds));
+
+        if (savedIds.length > 0) {
+          const { data: savedCampaignData, error: savedCampaignDataError } = await supabase
+            .from("campaigns")
+            .select("id, title, description, platform, niche, budget_usd, deadline, status")
+            .in("id", savedIds);
+
+          if (savedCampaignDataError) {
+            setSavedCampaignMessage(
+              `Could not load saved campaigns: ${savedCampaignDataError.message}`,
+            );
+          } else {
+            setSavedCampaigns((savedCampaignData ?? []) as Campaign[]);
+          }
+        }
+      }
+
       const { data, error } = await supabase
         .from("campaigns")
-        .select("id, title, description, platform, niche, budget_usd, deadline")
+        .select("id, title, description, platform, niche, budget_usd, deadline, status")
         .eq("status", "open")
         .order("created_at", { ascending: false });
 
@@ -102,6 +138,52 @@ function CampaignMarketplace() {
 
     void loadCampaigns();
   }, []);
+
+  async function toggleSavedCampaign(campaignId: string) {
+    if (!creatorId) return;
+
+    const isSaved = savedCampaignIds.has(campaignId);
+    setSavingCampaignIds((current) => new Set(current).add(campaignId));
+    setSavedCampaignMessage("");
+
+    const { error } = isSaved
+      ? await supabase
+          .from("saved_campaigns")
+          .delete()
+          .eq("creator_id", creatorId)
+          .eq("campaign_id", campaignId)
+      : await supabase.from("saved_campaigns").insert({
+          creator_id: creatorId,
+          campaign_id: campaignId,
+        });
+
+    if (error) {
+      setSavedCampaignMessage(`Could not update saved campaign: ${error.message}`);
+    } else {
+      setSavedCampaignIds((current) => {
+        const updated = new Set(current);
+        if (isSaved) {
+          updated.delete(campaignId);
+        } else {
+          updated.add(campaignId);
+        }
+        return updated;
+      });
+      setSavedCampaigns((current) => {
+        if (isSaved) return current.filter((campaign) => campaign.id !== campaignId);
+        const campaign = campaigns.find((item) => item.id === campaignId);
+        return campaign && !current.some((item) => item.id === campaignId)
+          ? [...current, campaign]
+          : current;
+      });
+    }
+
+    setSavingCampaignIds((current) => {
+      const updated = new Set(current);
+      updated.delete(campaignId);
+      return updated;
+    });
+  }
 
   return (
     <DashboardShell
@@ -224,39 +306,85 @@ function CampaignMarketplace() {
             ) : (
               <div className="mt-2 divide-y">
                 {filteredCampaigns.map((campaign) => (
-                  <div
+                  <CampaignRow
                     key={campaign.id}
-                    className="flex flex-wrap items-center justify-between gap-4 py-4"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h2 className="font-semibold">{campaign.title}</h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {campaign.platform} · {campaign.niche || "General"}
-                      </p>
-                      <p className="mt-2 text-sm">{campaign.description}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Deadline: {campaign.deadline || "Not specified"}
-                      </p>
-                    </div>
-
-                    <div className="font-semibold">
-                      ${Number(campaign.budget_usd).toLocaleString()}
-                    </div>
-
-                    <Link
-                      to="/campaigns/$id"
-                      params={{ id: campaign.id }}
-                      className="btn btn-primary"
-                    >
-                      View campaign
-                    </Link>
-                  </div>
+                    campaign={campaign}
+                    isSaved={savedCampaignIds.has(campaign.id)}
+                    isSaving={savingCampaignIds.has(campaign.id)}
+                    onToggle={() => void toggleSavedCampaign(campaign.id)}
+                  />
                 ))}
               </div>
             )}
           </>
         )}
       </Panel>
+
+      {!loading && !message && (
+        <Panel title="Saved campaigns">
+          {savedCampaignMessage && <p role="status">{savedCampaignMessage}</p>}
+          {!savedCampaignMessage && savedCampaigns.length === 0 ? (
+            <p>You haven&apos;t saved any campaigns yet.</p>
+          ) : (
+            <div className="divide-y">
+              {savedCampaigns.map((campaign) => (
+                <CampaignRow
+                  key={campaign.id}
+                  campaign={campaign}
+                  isSaved
+                  isSaving={savingCampaignIds.has(campaign.id)}
+                  onToggle={() => void toggleSavedCampaign(campaign.id)}
+                />
+              ))}
+            </div>
+          )}
+        </Panel>
+      )}
     </DashboardShell>
+  );
+}
+
+function CampaignRow({
+  campaign,
+  isSaved,
+  isSaving,
+  onToggle,
+}: {
+  campaign: Campaign;
+  isSaved: boolean;
+  isSaving: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+      <div className="min-w-0 flex-1">
+        <h2 className="font-semibold">{campaign.title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {campaign.platform} · {campaign.niche || "General"}
+        </p>
+        <p className="mt-2 text-sm">{campaign.description}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Deadline: {campaign.deadline || "Not specified"}
+        </p>
+      </div>
+
+      <div className="font-semibold">${Number(campaign.budget_usd).toLocaleString()}</div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <SaveCampaignButton
+          campaignTitle={campaign.title}
+          isSaved={isSaved}
+          isSaving={isSaving}
+          onToggle={onToggle}
+        />
+        {campaign.status === "open" ? (
+          <Link to="/campaigns/$id" params={{ id: campaign.id }} className="btn btn-primary">
+            View campaign
+          </Link>
+        ) : (
+          <span className="rounded bg-secondary px-3 py-2 text-sm">Closed</span>
+        )}
+      </div>
+    </div>
   );
 }

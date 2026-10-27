@@ -25,6 +25,8 @@ npm i
 npm run dev
 ```
 
+Apply the SQL migration in `supabase/migrations` to your Supabase project before using saved campaigns.
+
 ## AI issue queue
 
 To configure automatic dispatch of queued issues to Copilot coding agent, see
