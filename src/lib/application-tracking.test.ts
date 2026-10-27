@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   countApplicationsByCampaign,
   filterApplications,
+  filterCampaignsById,
   filterCampaignsByApplicationStatus,
   getApplicationStatus,
   getCreatorProfileUrl,
@@ -85,5 +86,21 @@ describe("creator application filters", () => {
 
     expect(filterCampaignsByApplicationStatus(campaigns, applications, "all")).toBe(campaigns);
     expect(filterCampaignsByApplicationStatus(campaigns, applications, "accepted")).toBe(campaigns);
+  });
+});
+
+describe("brand proposal campaign filters", () => {
+  const campaigns = [{ id: "campaign-a" }, { id: "campaign-b" }];
+
+  it("keeps all owned campaigns when no campaign is selected", () => {
+    expect(filterCampaignsById(campaigns)).toBe(campaigns);
+  });
+
+  it("returns only the selected owned campaign", () => {
+    expect(filterCampaignsById(campaigns, "campaign-b")).toEqual([campaigns[1]]);
+  });
+
+  it("returns no campaigns for an unknown or unowned campaign ID", () => {
+    expect(filterCampaignsById(campaigns, "campaign-other")).toEqual([]);
   });
 });

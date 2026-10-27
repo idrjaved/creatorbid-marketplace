@@ -138,7 +138,11 @@ const { campaigns } = Route.useLoaderData();
                 <span className="text-muted-foreground">
                   {c.bidCount} {c.bidCount === 1 ? "application" : "applications"}
                 </span>
-                <Link to="/brand/proposals" className="btn btn-outline py-2">
+                <Link
+                  to="/brand/proposals"
+                  search={{ campaignId: c.id }}
+                  className="btn btn-outline py-2"
+                >
                   View Applications
                 </Link>
                 {c.isDemo && <DemoBadge />}
