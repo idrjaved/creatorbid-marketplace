@@ -35,6 +35,18 @@ export function countApplicationsByCampaign(
   return counts;
 }
 
+export function filterCampaignsByApplicationStatus<
+  T extends { id: string },
+  A extends { campaign_id: string; status: string },
+>(campaigns: T[], applications: A[], status: ApplicationStatusFilter): T[] {
+  if (status !== "pending" && status !== "rejected") return campaigns;
+
+  const campaignIds = new Set(
+    filterApplications(applications, status).map((application) => application.campaign_id),
+  );
+  return campaigns.filter((campaign) => campaignIds.has(campaign.id));
+}
+
 export function filterApplications<T extends { status: string }>(
   applications: T[],
   status: ApplicationStatusFilter,

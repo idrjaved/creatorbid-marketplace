@@ -5,6 +5,7 @@ import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import {
   APPLICATION_STATUS_FILTERS,
   filterApplications,
+  filterCampaignsByApplicationStatus,
   getApplicationStatus,
   getCreatorProfileUrl,
   type ApplicationStatusFilter,
@@ -184,6 +185,11 @@ setLoading(false);
   }
 
   const filteredBids = filterApplications(bids, statusFilter);
+  const filteredCampaigns = filterCampaignsByApplicationStatus(
+    campaigns,
+    filteredBids,
+    statusFilter,
+  );
 
   return (
     <DashboardShell
@@ -226,7 +232,11 @@ setLoading(false);
               </button>
             ))}
           </div>
-          {campaigns.map((campaign) => {
+          {filteredCampaigns.length === 0 && statusFilter !== "all" && statusFilter !== "accepted" ? (
+            <p className="text-sm text-muted-foreground">
+              No {statusFilter} applications found.
+            </p>
+          ) : filteredCampaigns.map((campaign) => {
             const campaignBids = filteredBids.filter(
               (bid) => bid.campaign_id === campaign.id
             );
