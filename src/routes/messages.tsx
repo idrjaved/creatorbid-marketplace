@@ -1,7 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { Paperclip } from "lucide-react";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
-import { canMessageApplication, countUnreadMessages } from "@/lib/messaging";
+import { createAttachmentUrl, uploadMessageAttachment } from "@/lib/message-attachments";
+import {
+  ATTACHMENT_ACCEPT,
+  UNREAD_MESSAGES_CHANGED_EVENT,
+  buildAttachmentPath,
+  canMessageApplication,
+  countUnreadMessages,
+  formatFileSize,
+  getReadReceipt,
+  isPreviewableImage,
+  validateAttachment,
+} from "@/lib/messaging";
 import { supabase } from "@/lib/supabase";
 
 type Role = "brand" | "creator";
@@ -26,6 +38,10 @@ type Message = {
   body: string;
   created_at: string;
   read_at: string | null;
+  attachment_path: string | null;
+  attachment_name: string | null;
+  attachment_type: string | null;
+  attachment_size: number | null;
 };
 
 export const Route = createFileRoute("/messages")({
@@ -66,6 +82,10 @@ function MessagesPage() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [emailEnabled, setEmailEnabled] = useState(true);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadConversations = useCallback(
     async (initial = false) => {
@@ -246,7 +266,9 @@ function MessagesPage() {
     async (conversationId: string) => {
       const { data, error } = await supabase
         .from("messages")
-        .select("id, conversation_id, sender_id, body, created_at, read_at")
+        .select(
+          "id, conversation_id, sender_id, body, created_at, read_at, attachment_path, attachment_name, attachment_type, attachment_size",
+        )
         .eq("conversation_id", conversationId)
         .order("created_at", { ascending: true });
 
@@ -256,16 +278,20 @@ function MessagesPage() {
       }
 
       setMessages((data ?? []) as Message[]);
-      const { error: readError } = await supabase
+      if (document.visibilityState !== "visible") return;
+
+      const { data: markedRead, error: readError } = await supabase
         .from("messages")
         .update({ read_at: new Date().toISOString() })
         .eq("conversation_id", conversationId)
         .neq("sender_id", userId)
-        .is("read_at", null);
+        .is("read_at", null)
+        .select("id");
 
       if (readError) {
         setErrorMessage(`Could not update unread messages: ${readError.message}`);
-      } else {
+      } else if (markedRead && markedRead.length > 0) {
+        window.dispatchEvent(new Event(UNREAD_MESSAGES_CHANGED_EVENT));
         void loadConversations();
       }
     },
@@ -287,8 +313,61 @@ function MessagesPage() {
       void loadConversations();
       void loadMessages(selectedConversationId);
     }, 5000);
-    return () => window.clearInterval(refresh);
+    const channel = supabase
+      .channel(`messages-page-${selectedConversationId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => {
+        void loadConversations();
+        void loadMessages(selectedConversationId);
+      })
+      .subscribe();
+    return () => {
+      window.clearInterval(refresh);
+      void supabase.removeChannel(channel);
+    };
   }, [loadConversations, loadMessages, selectedConversationId]);
+
+  useEffect(() => {
+    let active = true;
+    void supabase
+      .from("message_notification_preferences")
+      .select("email_enabled")
+      .eq("user_id", userId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active && data) setEmailEnabled(data.email_enabled);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  async function toggleEmailNotifications(enabled: boolean) {
+    setEmailEnabled(enabled);
+    const { data, error } = await supabase
+      .from("message_notification_preferences")
+      .update({ email_enabled: enabled })
+      .eq("user_id", userId)
+      .select("user_id");
+    const result =
+      !error && (data ?? []).length === 0
+        ? await supabase
+            .from("message_notification_preferences")
+            .insert({ user_id: userId, email_enabled: enabled })
+        : { error };
+    if (result.error) {
+      setEmailEnabled(!enabled);
+      setErrorMessage(`Could not save email preference: ${result.error.message}`);
+    }
+  }
+
+  function chooseFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const problem = validateAttachment(file);
+    setErrorMessage(problem);
+    setPendingFile(problem ? null : file);
+  }
 
   const selectedConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === selectedConversationId),
@@ -298,19 +377,52 @@ function MessagesPage() {
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = draft.trim();
-    if (!selectedConversation || !body || body.length > 5000) return;
+    if (!selectedConversation || (!body && !pendingFile) || body.length > 5000) return;
 
     setSending(true);
     setErrorMessage("");
+    let attachment = {};
+    if (pendingFile) {
+      const problem = validateAttachment(pendingFile);
+      if (problem) {
+        setErrorMessage(problem);
+        setSending(false);
+        return;
+      }
+      const path = buildAttachmentPath(
+        selectedConversation.id,
+        pendingFile.name,
+        crypto.randomUUID(),
+      );
+      try {
+        setUploadProgress(0);
+        await uploadMessageAttachment(path, pendingFile, setUploadProgress);
+      } catch (uploadError) {
+        setErrorMessage(uploadError instanceof Error ? uploadError.message : "Upload failed.");
+        setUploadProgress(null);
+        setSending(false);
+        void loadConversations();
+        return;
+      }
+      attachment = {
+        attachment_path: path,
+        attachment_name: pendingFile.name,
+        attachment_type: pendingFile.type,
+        attachment_size: pendingFile.size,
+      };
+    }
     const { error } = await supabase.from("messages").insert({
       conversation_id: selectedConversation.id,
       body,
+      ...attachment,
     });
+    setUploadProgress(null);
 
     if (error) {
       setErrorMessage(`Could not send message: ${error.message}`);
     } else {
       setDraft("");
+      setPendingFile(null);
       await loadMessages(selectedConversation.id);
       await loadConversations();
     }
@@ -360,12 +472,19 @@ function MessagesPage() {
                   aria-pressed={selectedConversationId === conversation.id}
                   className={`w-full rounded-lg border p-3 text-left ${
                     selectedConversationId === conversation.id ? "border-primary bg-secondary" : ""
+                  } ${
+                    conversation.unreadCount > 0 && selectedConversationId !== conversation.id
+                      ? "border-primary/60 bg-accent"
+                      : ""
                   }`}
                 >
                   <span className="flex items-center justify-between gap-2 font-semibold">
                     <span className="truncate">{conversation.otherParticipant}</span>
                     {conversation.unreadCount > 0 && (
-                      <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
+                      <span
+                        aria-label={`${conversation.unreadCount} unread`}
+                        className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground"
+                      >
                         {conversation.unreadCount}
                       </span>
                     )}
@@ -399,19 +518,74 @@ function MessagesPage() {
                             : "bg-background"
                         }`}
                       >
-                        <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
+                        {message.attachment_path && (
+                          <AttachmentView message={message} own={message.sender_id === userId} />
+                        )}
+                        {message.body && (
+                          <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
+                        )}
                         <p className="mt-1 text-right text-xs opacity-75">
                           {message.sender_id === userId
                             ? "You"
                             : selectedConversation.otherParticipant}
                           {" · "}
                           {new Date(message.created_at).toLocaleString()}
+                          {getReadReceipt(message, userId) && (
+                            <span> · {getReadReceipt(message, userId)}</span>
+                          )}
                         </p>
                       </article>
                     ))
                   )}
                 </div>
+                {pendingFile && (
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+                    <span className="truncate">
+                      {pendingFile.name} · {formatFileSize(pendingFile.size)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPendingFile(null)}
+                      disabled={sending}
+                      className="text-xs font-semibold text-primary hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
+                {uploadProgress !== null && (
+                  <div className="mb-2" role="status" aria-live="polite">
+                    <progress
+                      value={uploadProgress}
+                      max={100}
+                      aria-label="Upload progress"
+                      className="h-2 w-full"
+                    />
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Uploading… {uploadProgress}%
+                    </p>
+                  </div>
+                )}
                 <form onSubmit={sendMessage} className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ATTACHMENT_ACCEPT}
+                    onChange={chooseFile}
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={sending}
+                    aria-label="Attach a file"
+                    title="Attach a file (JPG, PNG, WebP, PDF, DOCX, MP4, MOV)"
+                    className="btn self-end sm:self-stretch"
+                  >
+                    <Paperclip className="h-4 w-4" aria-hidden="true" />
+                  </button>
                   <textarea
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
@@ -423,12 +597,20 @@ function MessagesPage() {
                   />
                   <button
                     type="submit"
-                    disabled={sending || !draft.trim()}
+                    disabled={sending || (!draft.trim() && !pendingFile)}
                     className="btn btn-primary self-end sm:self-stretch"
                   >
                     {sending ? "Sending..." : "Send"}
                   </button>
                 </form>
+                <label className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={emailEnabled}
+                    onChange={(event) => void toggleEmailNotifications(event.target.checked)}
+                  />
+                  Email me about new messages I haven&apos;t read
+                </label>
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
@@ -439,5 +621,66 @@ function MessagesPage() {
         </div>
       )}
     </DashboardShell>
+  );
+}
+
+function AttachmentView({ message, own }: { message: Message; own: boolean }) {
+  const path = message.attachment_path ?? "";
+  const name = message.attachment_name ?? "Attachment";
+  const previewable = isPreviewableImage(message.attachment_type);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!previewable) return;
+    let active = true;
+    createAttachmentUrl(path, { expiresIn: 300 })
+      .then((url) => active && setPreviewUrl(url))
+      .catch((previewError: Error) => active && setError(previewError.message));
+    return () => {
+      active = false;
+    };
+  }, [path, previewable]);
+
+  async function download() {
+    setError("");
+    try {
+      window.location.assign(await createAttachmentUrl(path, { download: name }));
+    } catch (downloadError) {
+      setError(downloadError instanceof Error ? downloadError.message : "Download failed.");
+    }
+  }
+
+  return (
+    <div className="mb-2 space-y-2">
+      {previewable && previewUrl && (
+        <img
+          src={previewUrl}
+          alt={name}
+          className="max-h-60 rounded-md object-contain"
+          loading="lazy"
+        />
+      )}
+      <button
+        type="button"
+        onClick={download}
+        className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm ${
+          own ? "border-primary-foreground/40" : "border-border"
+        }`}
+      >
+        <span className="truncate font-medium">{name}</span>
+        {message.attachment_size ? (
+          <span className="shrink-0 text-xs opacity-75">
+            {formatFileSize(message.attachment_size)}
+          </span>
+        ) : null}
+        <span className="ml-auto shrink-0 text-xs underline">Download</span>
+      </button>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

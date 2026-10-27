@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { UnreadMessagesBadge } from "./UnreadMessagesBadge";
 
 type Item = {
   to:
@@ -34,6 +35,7 @@ export function DashboardShell({
               activeProps={{ className: "bg-accent font-semibold text-accent-foreground" }}
             >
               {i.label}
+              {i.to === "/messages" && <UnreadMessagesBadge />}
             </Link>
           ))}
         </nav>
