@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { DemoBanner } from "@/components/demo/Notices";
 
 type Item = { to: "/creator" | "/brand" | "/brand/proposals" | "/campaigns"; label: string };
 
@@ -19,7 +18,6 @@ export function DashboardShell({ title, items, children }: { title: string; item
         </nav>
         <div className="min-w-0 space-y-6">
           <h1 className="text-3xl font-semibold sm:text-4xl">{title}</h1>
-          <DemoBanner>Preview: sample data. This dashboard shows demo content until accounts and storage are connected.</DemoBanner>
           {children}
         </div>
       </div>

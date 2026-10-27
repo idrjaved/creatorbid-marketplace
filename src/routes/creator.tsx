@@ -1,17 +1,50 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { NotConnectedNotice } from "@/components/demo/Notices";
 import { Field } from "@/components/forms/Field";
-import { demoCreatorQuery } from "@/lib/data";
+import { supabase } from "@/lib/supabase";
 import { creatorProfileSchema } from "@/lib/schemas";
 import { NICHES } from "@/lib/types";
 
 export const Route = createFileRoute("/creator")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(demoCreatorQuery()),
+    ssr: false,
+    loader: async () => {
+    const { data: { user }, error } = await supabase.auth.getUser();
+
+   if (error || !user) {
+  throw redirect({ to: "/login" });
+}
+
+    const { data, error: profileError } = await supabase
+      .from("creator_profiles")
+      .select("*")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profileError) throw profileError;
+
+    return {
+      id: user.id,
+      displayName: data?.display_name || user.user_metadata?.full_name || "",
+      socials: {
+        tiktok: data?.tiktok || "",
+        instagram: data?.instagram || "",
+        youtube: data?.youtube || "",
+      },
+      niches: [data?.niche || ""],
+      metrics: {
+        followers: data?.followers ?? 0,
+        avgViews: data?.avg_views ?? 0,
+        engagementRate: Number(data?.engagement_rate ?? 0),
+      },
+      portfolio: data?.portfolio_url ? [{ title: "Portfolio", url: data.portfolio_url }] : [],
+      askingRateUsd: Number(data?.asking_rate_usd ?? 0),
+    };
+  },
   head: () => ({
     meta: [
       { title: "Creator dashboard — CreatorBid" },
@@ -24,15 +57,19 @@ export const Route = createFileRoute("/creator")({
     ],
   }),
   component: CreatorDashboard,
-  errorComponent: () => <p className="p-10 text-center">Dashboard could not load.</p>,
+  errorComponent: ({ error }) => (
+  <pre className="m-6 whitespace-pre-wrap text-red-600">
+    {error instanceof Error ? error.message : String(error)}
+  </pre>
+),
   notFoundComponent: () => <p className="p-10 text-center">Profile not found.</p>,
 });
 
 type Input = z.input<typeof creatorProfileSchema>;
 
 function CreatorDashboard() {
-  const { data: p } = useSuspenseQuery(demoCreatorQuery());
-  const { register, watch, formState: { errors } } = useForm<Input>({
+  const p = Route.useLoaderData();
+  const { register, watch, handleSubmit, formState: { errors } } = useForm<Input>({
     resolver: zodResolver(creatorProfileSchema),
     mode: "onTouched",
     defaultValues: {
@@ -40,7 +77,38 @@ function CreatorDashboard() {
       niche: p.niches[0], followers: p.metrics.followers, avgViews: p.metrics.avgViews, engagementRate: p.metrics.engagementRate,
       portfolioUrl: p.portfolio[0]?.url ?? "", askingRateUsd: p.askingRateUsd,
     },
-  });
+  });const onSubmit = handleSubmit(async (values) => {
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+  if (userError || !user) {
+    alert("Please log in again to save your profile.");
+    return;
+  }
+
+  const { error } = await supabase
+    .from("creator_profiles")
+    .upsert({
+      id: user.id,
+      display_name: values.displayName.trim(),
+      tiktok: values.tiktok,
+      instagram: values.instagram,
+      youtube: values.youtube,
+      niche: values.niche,
+      followers: Number(values.followers),
+      avg_views: Number(values.avgViews),
+      engagement_rate: Number(values.engagementRate),
+      portfolio_url: values.portfolioUrl,
+      asking_rate_usd: Number(values.askingRateUsd),
+      updated_at: new Date().toISOString(),
+    });
+
+  if (error) {
+    alert(`Could not save profile: ${error.message}`);
+    return;
+  }
+
+  alert("Creator profile saved successfully!");
+});
   const v = watch();
   const checks = [v.displayName, v.tiktok || v.instagram || v.youtube, v.niche, Number(v.followers) > 0, v.portfolioUrl, Number(v.askingRateUsd) > 0];
   const pct = Math.round((checks.filter(Boolean).length / checks.length) * 100);
@@ -53,7 +121,7 @@ function CreatorDashboard() {
         </div>
         <p className="mt-2 text-sm text-muted-foreground">Add a social link, niche, metrics, portfolio and rate to reach 100%.</p>
       </Panel>
-      <form className="space-y-6" onSubmit={(e) => e.preventDefault()} noValidate>
+      <form className="space-y-6" onSubmit={onSubmit} noValidate>
         <Panel title="About you">
           <Field label="Display name" htmlFor="displayName" error={errors.displayName?.message}>
             <input id="displayName" className="field-input" {...register("displayName")} />
@@ -94,8 +162,9 @@ function CreatorDashboard() {
             </Field>
           </div>
         </Panel>
-        <NotConnectedNotice action="Saving your profile" />
-        <button type="submit" disabled className="btn btn-primary">Save profile</button>
+        <button type="submit" className="btn btn-primary">
+  Save profile
+</button>
       </form>
     </DashboardShell>
   );

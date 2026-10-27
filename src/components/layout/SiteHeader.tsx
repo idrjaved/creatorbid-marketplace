@@ -1,43 +1,135 @@
-import { Link } from "@tanstack/react-router";
+
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 const links = [
   { to: "/campaigns", label: "Campaigns" },
-  { to: "/creator", label: "Creator dashboard" },
-  { to: "/brand", label: "Brand dashboard" },
 ] as const;
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+
+    const loadUser = async (userId: string | null) => {
+      if (!userId) {
+        if (active) {
+          setLoggedIn(false);
+          setRole(null);
+        }
+        return;
+      }
+
+      const { data } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (active) {
+        setLoggedIn(true);
+        setRole(data?.role ?? null);
+      }
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      void loadUser(data.session?.user.id ?? null);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      void loadUser(session?.user.id ?? null);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const dashboard =
+    role === "brand"
+      ? { to: "/brand", label: "Brand dashboard" }
+      : { to: "/creator", label: "Creator dashboard" };
+
+  const navigation = (
+    <>
+      {links.map((link) => (
+        <Link
+          key={link.to}
+          to={link.to}
+          className="text-muted-foreground hover:text-foreground"
+          activeProps={{ className: "text-foreground font-semibold" }}
+        >
+          {link.label}
+        </Link>
+      ))}
+
+      {loggedIn ? (
+        <>
+          <Link to={dashboard.to} className="text-muted-foreground hover:text-foreground">
+            {dashboard.label}
+          </Link>
+          <button
+            className="text-muted-foreground hover:text-foreground"
+            onClick={async () => {
+              await supabase.auth.signOut();
+setOpen(false);
+navigate({ to: "/" });
+            }}
+          >
+            Log out
+          </button>
+        </>
+      ) : (
+        <>
+          <Link to="/login" className="text-muted-foreground hover:text-foreground">
+            Log in
+          </Link>
+          <Link to="/signup/brand" className="btn btn-outline py-2">
+            I'm a Brand
+          </Link>
+          <Link to="/signup/creator" className="btn btn-primary py-2">
+            I'm a Creator
+          </Link>
+        </>
+      )}
+    </>
+  );
+
   return (
     <header className="border-b bg-background/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
         <Link to="/" className="font-display text-xl font-semibold">
           Creator<span className="text-primary">Bid</span>
         </Link>
+
         <nav className="hidden items-center gap-6 text-sm md:flex">
-          {links.map((l) => (
-            <Link key={l.to} to={l.to} className="text-muted-foreground hover:text-foreground" activeProps={{ className: "text-foreground font-semibold" }}>
-              {l.label}
-            </Link>
-          ))}
-          <Link to="/login" className="text-muted-foreground hover:text-foreground">Log in</Link>
-          <Link to="/signup/brand" className="btn btn-outline py-2">I'm a Brand</Link>
-          <Link to="/signup/creator" className="btn btn-primary py-2">I'm a Creator</Link>
+          {navigation}
         </nav>
-        <button className="md:hidden" aria-label="Menu" onClick={() => setOpen(!open)}>
+
+        <button
+          className="md:hidden"
+          aria-label="Menu"
+          onClick={() => setOpen(!open)}
+        >
           {open ? <X /> : <Menu />}
         </button>
       </div>
+
       {open && (
-        <nav className="flex flex-col gap-3 border-t px-5 py-4 text-sm md:hidden" onClick={() => setOpen(false)}>
-          {links.map((l) => <Link key={l.to} to={l.to}>{l.label}</Link>)}
-          <Link to="/login">Log in</Link>
-          <div className="flex gap-2 pt-2">
-            <Link to="/signup/brand" className="btn btn-outline flex-1">I'm a Brand</Link>
-            <Link to="/signup/creator" className="btn btn-primary flex-1">I'm a Creator</Link>
-          </div>
+        <nav
+          className="flex flex-col gap-3 border-t px-5 py-4 text-sm md:hidden"
+          onClick={() => setOpen(false)}
+        >
+          {navigation}
         </nav>
       )}
     </header>
@@ -49,7 +141,7 @@ export function SiteFooter() {
     <footer className="border-t">
       <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-3 px-5 py-8 text-sm text-muted-foreground">
         <span>© 2026 CreatorBid</span>
-        <span>Preview build: accounts and saving are not connected yet.</span>
+        <span>Creator and brand accounts are connected.</span>
       </div>
     </footer>
   );

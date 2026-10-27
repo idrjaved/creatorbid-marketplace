@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
@@ -8,38 +8,99 @@ import { DemoBadge, NotConnectedNotice } from "@/components/demo/Notices";
 import { Field } from "@/components/forms/Field";
 import { brandCampaignsQuery, demoBrandQuery, formatDate, formatUsd } from "@/lib/data";
 import { brandProfileSchema } from "@/lib/schemas";
+import { supabase } from "@/lib/supabase";
+
 
 
 export const Route = createFileRoute("/brand/")({
-  loader: ({ context }) =>
-    Promise.all([context.queryClient.ensureQueryData(demoBrandQuery()), context.queryClient.ensureQueryData(brandCampaignsQuery())]),
+  ssr: false,
+loader: async () => {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+ if (error || !user) {
+  throw redirect({ to: "/login" });
+}
+  const { data: profile, error: profileError } = await supabase
+    .from("brand_profiles")
+    .select("*")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) throw profileError;
+
+  const { data: campaigns, error: campaignsError } = await supabase
+    .from("campaigns")
+    .select("*")
+    .eq("brand_id", user.id)
+    .order("created_at", { ascending: false });
+
+  if (campaignsError) throw campaignsError;
+
+  return { profile, campaigns: campaigns ?? [] };
+},
   head: () => ({
-    meta: [
-      { title: "Brand dashboard — CreatorBid" },
-      { name: "description", content: "Manage your company profile and influencer campaigns." },
-      { property: "og:title", content: "Brand dashboard — CreatorBid" },
-      { property: "og:description", content: "Your CreatorBid brand workspace." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
-    ],
   }),
   component: BrandDashboard,
-  errorComponent: () => <p className="p-10 text-center">Dashboard could not load.</p>,
+  errorComponent: ({ error }) => (
+  <p className="p-10 text-center">
+    Dashboard error: {error.message}
+  </p>
+),
   notFoundComponent: () => <p className="p-10 text-center">Brand not found.</p>,
 });
 
 function BrandDashboard() {
-  const { data: b } = useSuspenseQuery(demoBrandQuery());
-  const { data: campaigns } = useSuspenseQuery(brandCampaignsQuery());
-  const { register, formState: { errors } } = useForm<z.infer<typeof brandProfileSchema>>({
+  const { profile: b } = Route.useLoaderData();
+const { campaigns } = Route.useLoaderData();
+  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof brandProfileSchema>>({
     resolver: zodResolver(brandProfileSchema), mode: "onTouched",
-    defaultValues: { companyName: b.companyName, website: b.website, industry: b.industry, description: b.description },
+    defaultValues: {
+  companyName: b?.company_name ?? "",
+  website: b?.website ?? "",
+  industry: b?.industry ?? "",
+  description: b?.description ?? "",
+},
   });
+
+  const onSubmit = async (values: z.infer<typeof brandProfileSchema>) => {
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      alert("Please log in to save your company profile.");
+      return;
+    }
+
+    const { error } = await supabase.from("brand_profiles").upsert({
+      id: user.id,
+      company_name: values.companyName,
+      website: values.website,
+      industry: values.industry,
+      description: values.description,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (error) {
+      alert(`Could not save profile: ${error.message}`);
+      return;
+    }
+
+    alert("Company profile saved successfully!");
+  };
+
 
   return (
     <DashboardShell title="Brand dashboard" items={[{ to: "/brand", label: "Overview" }, { to: "/brand/proposals", label: "Proposals" }]}>
-      <Panel title="Your campaigns" action={<button disabled className="btn btn-primary py-2" title="Available once storage is connected">New campaign</button>}>
+      <Panel
+  title="Your campaigns"
+  action={
+    <Link to="/brand/campaigns/new" className="btn btn-primary py-2">
+      New campaign
+    </Link>
+  }
+>
         <div className="divide-y">
           {campaigns.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -48,7 +109,7 @@ function BrandDashboard() {
                 <p className="text-xs text-muted-foreground">{c.platform} · due {formatDate(c.deadline)}</p>
               </div>
               <div className="flex items-center gap-4 text-sm">
-                <span>{formatUsd(c.budgetUsd)}</span>
+                <span>{formatUsd(c.budget_usd ?? c.budgetUsd ?? 0)}</span>
                 <span className="text-muted-foreground">{c.bidCount} bids</span>
                 {c.isDemo && <DemoBadge />}
               </div>
@@ -57,7 +118,7 @@ function BrandDashboard() {
         </div>
       </Panel>
       <Panel title="Company profile">
-        <form className="space-y-4" onSubmit={(e) => e.preventDefault()} noValidate>
+        <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Company name" htmlFor="companyName" error={errors.companyName?.message}>
               <input id="companyName" className="field-input" {...register("companyName")} />
@@ -72,8 +133,7 @@ function BrandDashboard() {
           <Field label="About the company" htmlFor="description" error={errors.description?.message}>
             <textarea id="description" rows={4} className="field-input" {...register("description")} />
           </Field>
-          <NotConnectedNotice action="Saving your company profile" />
-          <button type="submit" disabled className="btn btn-primary">Save profile</button>
+          <button type="submit" className="btn btn-primary">Save profile</button>
         </form>
       </Panel>
     </DashboardShell>

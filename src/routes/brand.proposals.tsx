@@ -1,78 +1,266 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
-import { DemoBadge } from "@/components/demo/Notices";
-import { brandBidsQuery, brandCampaignsQuery, formatCount, formatUsd } from "@/lib/data";
+import { supabase } from "@/lib/supabase";
+
+type Bid = {
+  id: string;
+  campaign_id: string;
+  creator_id: string;
+  price_usd: number;
+  pitch: string;
+  status: string;
+  created_at: string;
+  creator_profile?: {
+    display_name: string | null;
+    tiktok: string | null;
+    instagram: string | null;
+    youtube: string | null;
+    niche: string | null;
+    followers: number | null;
+  } | null;
+};
+
+type Campaign = {
+  id: string;
+  title: string;
+  budget_usd: number;
+};
 
 export const Route = createFileRoute("/brand/proposals")({
-  loader: ({ context }) =>
-    Promise.all([context.queryClient.ensureQueryData(brandBidsQuery()), context.queryClient.ensureQueryData(brandCampaignsQuery())]),
-  head: () => ({
-    meta: [
-      { title: "Proposals — CreatorBid" },
-      { name: "description", content: "Review and compare creator bids on your campaigns." },
-      { property: "og:title", content: "Proposals — CreatorBid" },
-      { property: "og:description", content: "Compare creator bids side by side." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
-    ],
-  }),
+  ssr: false,
   component: Proposals,
-  errorComponent: () => <p className="p-10 text-center">Proposals could not load.</p>,
-  notFoundComponent: () => <p className="p-10 text-center">No proposals found.</p>,
 });
 
 function Proposals() {
-  const { data: bids } = useSuspenseQuery(brandBidsQuery());
-  const { data: campaigns } = useSuspenseQuery(brandCampaignsQuery());
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [bids, setBids] = useState<Bid[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+  const [updating, setUpdating] = useState<string | null>(null);
 
-  return (
-    <DashboardShell title="Proposals" items={[{ to: "/brand", label: "Overview" }, { to: "/brand/proposals", label: "Proposals" }]}>
-      {campaigns.map((c) => {
-        const list = bids.filter((b) => b.campaignId === c.id).sort((a, b) => a.priceUsd - b.priceUsd);
-        return (
-          <Panel key={c.id} title={c.title} action={<span className="text-sm text-muted-foreground">Budget {formatUsd(c.budgetUsd)}</span>}>
-            {list.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No bids yet.</p>
-            ) : (
-              <div className="grid gap-4 lg:grid-cols-2">
-                {list.map((b) => (
-                  <article key={b.id} className="space-y-3 rounded-lg border p-4">
-                    <div className="flex items-center justify-between">
-                      <p className="font-semibold">{b.creatorHandle}</p>
-                      <span className="flex items-center gap-2">
-                        <span className="rounded bg-secondary px-2 py-0.5 text-xs capitalize">{b.status}</span>
-                        {b.isDemo && <DemoBadge />}
-                      </span>
-                    </div>
-                    <dl className="grid grid-cols-3 gap-2 text-center">
-                      <Metric label="Price" value={formatUsd(b.priceUsd)} />
-                      <Metric label="Followers" value={formatCount(b.followers)} />
-                      <Metric label="Engagement" value={`${b.engagementRate}%`} />
-                    </dl>
-                    <p className="text-sm text-muted-foreground">{b.pitch}</p>
-                    <div className="flex gap-2">
-                      <button disabled className="btn btn-outline flex-1 py-2" title="Available once storage is connected">Shortlist</button>
-                      <button disabled className="btn btn-primary flex-1 py-2" title="Available once storage is connected">Accept</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </Panel>
-        );
-      })}
-      <p className="text-xs text-muted-foreground">Shortlist and Accept will work once accounts and storage are connected.</p>
-    </DashboardShell>
-  );
+  async function loadData() {
+    setLoading(true);
+    setMessage("");
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      setMessage("Please log in with your brand account.");
+      setLoading(false);
+      return;
+    }
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile?.role !== "brand") {
+      setMessage("Please log in with a brand account to review proposals.");
+      setLoading(false);
+      return;
+    }
+
+    const { data: campaignData, error: campaignError } = await supabase
+      .from("campaigns")
+      .select("id, title, budget_usd")
+      .eq("brand_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (campaignError) {
+      setMessage(campaignError.message);
+      setLoading(false);
+      return;
+    }
+
+  const { data: bidData, error: bidError } = await supabase
+  .from("bids")
+  .select("id, campaign_id, creator_id, price_usd, pitch, status, created_at")
+  .order("created_at", { ascending: false });
+
+if (bidError) {
+  setMessage(bidError.message);
+  setLoading(false);
+  return;
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+const creatorIds = [...new Set((bidData ?? []).map((bid) => bid.creator_id))];
+
+const { data: creatorProfiles, error: creatorError } = creatorIds.length
+  ? await supabase
+      .from("creator_profiles")
+      .select("id, display_name, tiktok, instagram, youtube, niche, followers")
+      .in("id", creatorIds)
+  : { data: [], error: null };
+
+if (creatorError) {
+  setMessage(`Could not load creator profiles: ${creatorError.message}`);
+  setLoading(false);
+  return;
+}
+
+const profileMap = new Map(
+  (creatorProfiles ?? []).map((profile) => [profile.id, profile])
+);
+
+setCampaigns((campaignData ?? []) as Campaign[]);
+setBids(
+  (bidData ?? []).map((bid) => ({
+    ...bid,
+    creator_profile: profileMap.get(bid.creator_id) ?? null,
+  })) as Bid[]
+);
+setLoading(false);
+
+
+  }
+
+  useEffect(() => {
+    void loadData();
+  }, []);
+
+  async function updateBid(bidId: string, status: "accepted" | "rejected") {
+    setUpdating(bidId);
+    setMessage("");
+
+    const { error } = await supabase
+      .from("bids")
+      .update({ status })
+      .eq("id", bidId);
+
+    if (error) {
+      setMessage(`Could not update bid: ${error.message}`);
+    } else {
+      setBids((current) =>
+        current.map((bid) => bid.id === bidId ? { ...bid, status } : bid)
+      );
+      setMessage(`Bid ${status} successfully.`);
+    }
+
+    setUpdating(null);
+  }
+
   return (
-    <div className="rounded-md bg-muted p-2">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="font-display text-lg font-semibold">{value}</dd>
-    </div>
+    <DashboardShell
+      title="Proposals"
+      items={[
+        { to: "/brand", label: "Overview" },
+        { to: "/brand/proposals", label: "Proposals" },
+      ]}
+    >
+
+      {loading ? (
+        <Panel title="Loading proposals">
+          <p>Loading your campaigns and bids...</p>
+        </Panel>
+      ) : message && campaigns.length === 0 ? (
+        <Panel title="Proposals">
+          <p role="status">{message}</p>
+        </Panel>
+      ) : campaigns.length === 0 ? (
+        <Panel title="Proposals">
+          <p>You haven't created any campaigns yet.</p>
+        </Panel>
+      ) : (
+        <>
+          {message && <p role="status" className="mb-4 text-sm">{message}</p>}
+          {campaigns.map((campaign) => {
+            const campaignBids = bids.filter(
+              (bid) => bid.campaign_id === campaign.id
+            );
+
+            return (
+              <Panel
+                key={campaign.id}
+                title={campaign.title}
+                action={
+                  <span className="text-sm text-muted-foreground">
+                    Budget: ${Number(campaign.budget_usd).toLocaleString()}
+                  </span>
+                }
+              >
+                {campaignBids.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No bids yet.</p>
+                ) : (
+                  <div className="divide-y">
+                    {campaignBids.map((bid) => (
+                      <article key={bid.id} className="space-y-3 py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="font-semibold">
+  {bid.creator_profile?.display_name || `Creator ${bid.creator_id.slice(0, 8)}`}
+</p>
+
+{bid.creator_profile && (
+  <div className="mt-1 space-y-1 text-sm text-muted-foreground">
+    {bid.creator_profile.niche && (
+      <p>Niche: {bid.creator_profile.niche}</p>
+    )}
+
+    {bid.creator_profile.followers != null && (
+      <p>Followers: {Number(bid.creator_profile.followers).toLocaleString()}</p>
+    )}
+
+    {bid.creator_profile.tiktok && (
+      <p>TikTok: {bid.creator_profile.tiktok}</p>
+    )}
+
+    {bid.creator_profile.instagram && (
+      <p>Instagram: {bid.creator_profile.instagram}</p>
+    )}
+
+    {bid.creator_profile.youtube && (
+      <p>YouTube: {bid.creator_profile.youtube}</p>
+    )}
+  </div>
+)}
+                            <p className="text-xs text-muted-foreground">
+                              Submitted: {new Date(bid.created_at).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <span className="rounded bg-secondary px-2 py-1 text-xs capitalize">
+                            {bid.status}
+                          </span>
+                        </div>
+
+                        <p className="text-lg font-semibold">
+                          ${Number(bid.price_usd).toLocaleString()}
+                        </p>
+                        <p className="whitespace-pre-wrap text-sm">{bid.pitch}</p>
+
+                        {bid.status === "pending" && (
+                          <div className="flex gap-2">
+                            <button
+                              className="btn btn-outline flex-1"
+                              disabled={updating === bid.id}
+                              onClick={() => void updateBid(bid.id, "rejected")}
+                            >
+                              Reject
+                            </button>
+                            <button
+                              className="btn btn-primary flex-1"
+                              disabled={updating === bid.id}
+                              onClick={() => void updateBid(bid.id, "accepted")}
+                            >
+                              {updating === bid.id ? "Updating..." : "Accept"}
+                            </button>
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </Panel>
+            );
+          })}
+        </>
+      )}
+    </DashboardShell>
   );
 }
