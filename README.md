@@ -48,6 +48,10 @@ The application-tracking migration expects the existing `public.bids`, `public.c
 
 This migration does not create or alter application records and is not applied automatically by the app.
 
+### Configure password recovery
+
+Password reset emails return to `/reset-password` on the same origin that requested the email. In the Supabase Dashboard, open **Authentication → URL Configuration** and add the production URL (`https://<production-domain>/reset-password`) and the exact `/reset-password` URL for each approved Vercel preview origin to **Redirect URLs**. Keep the project **Site URL** set to the production origin. No database migration or application of auth settings is performed by this repository.
+
 ## AI issue queue
 
 To configure automatic dispatch of queued issues to Copilot coding agent, see

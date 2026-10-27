@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
@@ -10,6 +11,7 @@ import { brandCampaignsQuery, demoBrandQuery, formatDate, formatUsd } from "@/li
 import { brandProfileSchema } from "@/lib/schemas";
 import { supabase } from "@/lib/supabase";
 import { countApplicationsByCampaign } from "@/lib/application-tracking";
+import { safeExternalUrl } from "@/lib/utils";
 
 
 
@@ -71,7 +73,7 @@ loader: async () => {
   component: BrandDashboard,
   errorComponent: ({ error }) => (
   <p className="p-10 text-center">
-    Dashboard error: {error.message}
+    Dashboard error: {error instanceof Error ? error.message : String(error)}
   </p>
 ),
   notFoundComponent: () => <p className="p-10 text-center">Brand not found.</p>,
@@ -79,22 +81,26 @@ loader: async () => {
 
 function BrandDashboard() {
   const { profile: b } = Route.useLoaderData();
-const { campaigns } = Route.useLoaderData();
-  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof brandProfileSchema>>({
+  const { campaigns } = Route.useLoaderData();
+  const [savedProfile, setSavedProfile] = useState(b);
+  const [isEditing, setIsEditing] = useState(false);
+  const [message, setMessage] = useState("");
+  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<z.infer<typeof brandProfileSchema>>({
     resolver: zodResolver(brandProfileSchema), mode: "onTouched",
     defaultValues: {
-  companyName: b?.company_name ?? "",
-  website: b?.website ?? "",
-  industry: b?.industry ?? "",
-  description: b?.description ?? "",
-},
+      companyName: b?.company_name ?? "",
+      website: b?.website ?? "",
+      industry: b?.industry ?? "",
+      description: b?.description ?? "",
+    },
   });
 
-  const onSubmit = async (values: z.infer<typeof brandProfileSchema>) => {
+  const onSubmit = handleSubmit(async (values) => {
+    setMessage("");
     const { data: { user }, error: userError } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      alert("Please log in to save your company profile.");
+      setMessage("Please log in again to save your company profile.");
       return;
     }
 
@@ -108,12 +114,23 @@ const { campaigns } = Route.useLoaderData();
     });
 
     if (error) {
-      alert(`Could not save profile: ${error.message}`);
+      setMessage(`Could not save profile: ${error.message}`);
       return;
     }
 
-    alert("Company profile saved successfully!");
-  };
+    const updatedProfile = {
+      ...savedProfile,
+      id: user.id,
+      company_name: values.companyName,
+      website: values.website,
+      industry: values.industry,
+      description: values.description,
+    };
+    setSavedProfile(updatedProfile);
+    reset(values);
+    setIsEditing(false);
+    setMessage("Company profile saved successfully.");
+  });
 
 
   return (
@@ -151,25 +168,93 @@ const { campaigns } = Route.useLoaderData();
           ))}
         </div>
       </Panel>
-      <Panel title="Company profile">
-        <form className="space-y-5" onSubmit={handleSubmit(onSubmit)} noValidate>
-        <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Company name" htmlFor="companyName" error={errors.companyName?.message}>
-              <input id="companyName" className="field-input" {...register("companyName")} />
-            </Field>
-            <Field label="Website" htmlFor="website" error={errors.website?.message}>
-              <input id="website" type="url" className="field-input" {...register("website")} />
-            </Field>
-            <Field label="Industry" htmlFor="industry" error={errors.industry?.message}>
-              <input id="industry" className="field-input" {...register("industry")} />
-            </Field>
+      {message && (
+        <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+          {message}
+        </p>
+      )}
+      {!isEditing ? (
+        <Panel
+          title="Company profile"
+          action={
+            <button type="button" className="btn btn-outline py-2" onClick={() => setIsEditing(true)}>
+              {savedProfile?.company_name && savedProfile.industry ? "Edit Profile" : "Complete Profile"}
+            </button>
+          }
+        >
+          <div className="flex items-start gap-4 border-b pb-5">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent text-xl font-bold text-accent-foreground">
+              {savedProfile?.company_name?.trim().charAt(0).toUpperCase() || "B"}
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-xl font-semibold">{savedProfile?.company_name || "Company name not set"}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">{savedProfile?.industry || "Industry not added"}</p>
+            </div>
           </div>
-          <Field label="About the company" htmlFor="description" error={errors.description?.message}>
-            <textarea id="description" rows={4} className="field-input" {...register("description")} />
-          </Field>
-          <button type="submit" className="btn btn-primary">Save profile</button>
-        </form>
-      </Panel>
+          <section className="pt-5">
+            <h3 className="text-sm font-semibold">About the company</h3>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+              {savedProfile?.description || "Add a short description to introduce your company to creators."}
+            </p>
+          </section>
+          <section className="mt-5 border-t pt-5">
+            <h3 className="text-sm font-semibold">Website</h3>
+            {safeExternalUrl(savedProfile?.website) ? (
+              <a
+                href={safeExternalUrl(savedProfile?.website)}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-block break-all text-sm text-primary hover:underline"
+              >
+                {savedProfile?.website}
+              </a>
+            ) : (
+              <p className="mt-1 text-sm text-muted-foreground">Website not added</p>
+            )}
+          </section>
+        </Panel>
+      ) : (
+        <Panel title="Edit company profile">
+          <form className="space-y-5" onSubmit={onSubmit} noValidate>
+                <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Company name" htmlFor="companyName" error={errors.companyName?.message}>
+                <input id="companyName" className="field-input" {...register("companyName")} />
+              </Field>
+              <Field label="Website" htmlFor="website" error={errors.website?.message}>
+                <input id="website" type="url" className="field-input" {...register("website")} />
+              </Field>
+              <Field label="Industry" htmlFor="industry" error={errors.industry?.message}>
+                <input id="industry" className="field-input" {...register("industry")} />
+              </Field>
+            </div>
+            <Field label="About the company" htmlFor="description" error={errors.description?.message}>
+              <textarea id="description" rows={4} className="field-input" {...register("description")} />
+            </Field>
+            <div className="flex flex-wrap gap-3">
+              <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+                {isSubmitting ? "Saving changes..." : "Save Changes"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={isSubmitting}
+                onClick={() => {
+                  reset({
+                    companyName: savedProfile?.company_name ?? "",
+                    website: savedProfile?.website ?? "",
+                    industry: savedProfile?.industry ?? "",
+                    description: savedProfile?.description ?? "",
+                  });
+                  setIsEditing(false);
+                  setMessage("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Panel>
+      )}
     </DashboardShell>
   );
 }

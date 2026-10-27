@@ -8,7 +8,7 @@ export const Route = createFileRoute("/campaigns/$id")({
   loader: async ({ params }) => {
     const { data, error } = await supabase
       .from("campaigns")
-      .select("id, title, description, platform, niche, budget_usd, deadline, status")
+      .select("id, brand_id, title, description, platform, niche, budget_usd, deadline, status")
       .eq("id", params.id)
       .eq("status", "open")
       .maybeSingle();
@@ -16,13 +16,19 @@ export const Route = createFileRoute("/campaigns/$id")({
     if (error) throw error;
     if (!data) throw notFound();
 
-    return data;
+    const { data: brandProfile } = await supabase
+      .from("brand_profiles")
+      .select("company_name")
+      .eq("id", data.brand_id)
+      .maybeSingle();
+
+    return { ...data, brandName: brandProfile?.company_name?.trim() || "Brand not specified" };
   },
   component: CampaignDetail,
   notFoundComponent: () => (
     <div className="p-16 text-center">
       <p className="text-lg font-semibold">Campaign not found</p>
-      <Link to="/campaigns/" className="mt-4 inline-block text-primary hover:underline">
+      <Link to="/campaigns" className="mt-4 inline-block text-primary hover:underline">
         Back to marketplace
       </Link>
     </div>
@@ -80,7 +86,7 @@ function CampaignDetail() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-7 px-5 py-8 sm:py-12 lg:px-8">
-      <Link to="/campaigns/" className="text-sm text-muted-foreground hover:text-foreground">
+      <Link to="/campaigns" className="text-sm text-muted-foreground hover:text-foreground">
         ← All campaigns
       </Link>
 
@@ -96,6 +102,9 @@ function CampaignDetail() {
           </div>
 
           <h1 className="text-3xl font-semibold leading-tight sm:text-4xl">{campaign.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            Posted by <span className="font-semibold text-foreground">{campaign.brandName}</span>
+          </p>
 
           <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-7">
             <h2 className="mb-3 text-lg font-semibold">Campaign brief</h2>

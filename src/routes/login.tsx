@@ -5,6 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Field } from "@/components/forms/Field";
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { loginSchema } from "@/lib/schemas";
 import { supabase } from "@/lib/supabase";
 
@@ -50,13 +51,6 @@ function LoginPage() {
       });
 
       if (error) throw error;
-      console.log(
-  "Login session established:",
-  Boolean(data.session),
-  "User ID:",
-  data.user?.id
-);
-
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("role")
@@ -116,14 +110,18 @@ function LoginPage() {
           htmlFor="password"
           error={errors.password?.message}
         >
-          <input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="current-password"
-            className="field-input"
             {...register("password")}
           />
         </Field>
+
+        <div className="-mt-2 text-right">
+          <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+            Forgot password?
+          </Link>
+        </div>
 
         {message && (
           <p role="status" aria-live="polite" className="text-sm break-words">

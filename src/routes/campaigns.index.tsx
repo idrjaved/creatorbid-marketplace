@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { SaveCampaignButton } from "@/components/campaign/SaveCampaignButton";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { filterMarketplaceCampaigns } from "@/lib/campaign-search";
+import { attachCampaignBrandNames } from "@/lib/campaign-brands";
 import { supabase } from "@/lib/supabase";
 
-type Campaign = {
+type CampaignRecord = {
   id: string;
+  brand_id: string;
   title: string;
   description: string;
   platform: string;
@@ -15,6 +17,7 @@ type Campaign = {
   deadline: string | null;
   status: string;
 };
+type Campaign = CampaignRecord & { brandName: string };
 
 export const Route = createFileRoute("/campaigns/")({
   ssr: false,
@@ -63,6 +66,7 @@ function CampaignMarketplace() {
 
   useEffect(() => {
     async function loadCampaigns() {
+      let savedCampaignRows: CampaignRecord[] = [];
       const {
         data: { user },
         error: authError,
@@ -108,7 +112,7 @@ function CampaignMarketplace() {
         if (savedIds.length > 0) {
           const { data: savedCampaignData, error: savedCampaignDataError } = await supabase
             .from("campaigns")
-            .select("id, title, description, platform, niche, budget_usd, deadline, status")
+            .select("id, brand_id, title, description, platform, niche, budget_usd, deadline, status")
             .in("id", savedIds);
 
           if (savedCampaignDataError) {
@@ -116,23 +120,37 @@ function CampaignMarketplace() {
               `Could not load saved campaigns: ${savedCampaignDataError.message}`,
             );
           } else {
-            setSavedCampaigns((savedCampaignData ?? []) as Campaign[]);
+            savedCampaignRows = (savedCampaignData ?? []) as CampaignRecord[];
           }
         }
       }
 
       const { data, error } = await supabase
         .from("campaigns")
-        .select("id, title, description, platform, niche, budget_usd, deadline, status")
+        .select("id, brand_id, title, description, platform, niche, budget_usd, deadline, status")
         .eq("status", "open")
         .order("created_at", { ascending: false });
 
       if (error) {
         setMessage(`Could not load campaigns: ${error.message}`);
-      } else {
-        setCampaigns((data ?? []) as Campaign[]);
       }
 
+      const campaignRows = (data ?? []) as CampaignRecord[];
+      const brandIds = [...new Set(
+        [...campaignRows, ...savedCampaignRows]
+          .map(({ brand_id }) => brand_id)
+          .filter(Boolean),
+      )];
+      const { data: brandProfiles, error: brandProfilesError } = brandIds.length
+        ? await supabase.from("brand_profiles").select("id, company_name").in("id", brandIds)
+        : { data: [], error: null };
+      const brandNames = new Map((brandProfiles ?? []).map(({ id, company_name }) => [id, company_name]));
+
+      setCampaigns(attachCampaignBrandNames(campaignRows, brandNames));
+      setSavedCampaigns(attachCampaignBrandNames(savedCampaignRows, brandNames));
+      if (brandProfilesError) {
+        setSavedCampaignMessage("Some company names could not be loaded.");
+      }
       setLoading(false);
     }
 
@@ -189,7 +207,7 @@ function CampaignMarketplace() {
     <DashboardShell
       title="Campaign marketplace"
       items={[
-        { to: "/campaigns/", label: "Browse campaigns" },
+        { to: "/campaigns", label: "Browse campaigns" },
         { to: "/creator", label: "My creator profile" },
         { to: "/creator/applications", label: "My Applications" },
       ]}
@@ -363,6 +381,9 @@ function CampaignRow({
     <div className="flex flex-col items-start justify-between gap-4 py-5 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
         <h2 className="font-semibold leading-snug">{campaign.title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Posted by: {campaign.brandName}
+        </p>
         <p className="mt-1 text-sm text-muted-foreground">
           {campaign.platform} · {campaign.niche || "General"}
         </p>

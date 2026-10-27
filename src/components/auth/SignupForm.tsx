@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Field } from "@/components/forms/Field";
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { signupSchema } from "@/lib/schemas";
 import type { UserRole } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
@@ -54,12 +55,13 @@ export function SignupForm({ role }: { role: UserRole }) {
     setSubmitting(true);
 
     try {
+      const { name, email, password } = values;
       const { data, error } = await supabase.auth.signUp({
-        email: values.email.trim(),
-        password: values.password,
+        email: email.trim(),
+        password,
         options: {
           data: {
-            full_name: values.name.trim(),
+            full_name: name.trim(),
             role,
           },
         },
@@ -126,12 +128,22 @@ export function SignupForm({ role }: { role: UserRole }) {
           error={errors.password?.message}
           help="At least 8 characters"
         >
-          <input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
-            className="field-input"
             {...register("password")}
+          />
+        </Field>
+
+        <Field
+          label="Confirm password"
+          htmlFor="confirmPassword"
+          error={errors.confirmPassword?.message}
+        >
+          <PasswordInput
+            id="confirmPassword"
+            autoComplete="new-password"
+            {...register("confirmPassword")}
           />
         </Field>
 
