@@ -2,7 +2,13 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 type Item = {
-  to: "/creator" | "/creator/applications" | "/brand" | "/brand/proposals" | "/campaigns";
+  to:
+    | "/creator"
+    | "/creator/applications"
+    | "/brand"
+    | "/brand/proposals"
+    | "/campaigns"
+    | "/messages";
   label: string;
 };
 

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CreatorRouteImport } from './routes/creator'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as BrandIndexRouteImport } from './routes/brand.index'
 import { Route as BrandProposalsRouteImport } from './routes/brand.proposals'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
@@ -35,6 +36,11 @@ const CreatorRoute = CreatorRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MessagesRoute = MessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BrandIndexRoute = BrandIndexRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/creator': typeof CreatorRoute
   '/login': typeof LoginRoute
+  '/messages': typeof MessagesRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator/applications': typeof CreatorApplicationsRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/creator': typeof CreatorRoute
   '/login': typeof LoginRoute
+  '/messages': typeof MessagesRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator/applications': typeof CreatorApplicationsRoute
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/creator': typeof CreatorRoute
   '/login': typeof LoginRoute
+  '/messages': typeof MessagesRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator_/applications': typeof CreatorApplicationsRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/'
     | '/creator'
     | '/login'
+    | '/messages'
     | '/brand/proposals'
     | '/campaigns/$id'
     | '/creator/applications'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/'
     | '/creator'
     | '/login'
+    | '/messages'
     | '/brand/proposals'
     | '/campaigns/$id'
     | '/creator/applications'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/'
     | '/creator'
     | '/login'
+    | '/messages'
     | '/brand/proposals'
     | '/campaigns/$id'
     | '/creator_/applications'
@@ -175,6 +187,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CreatorRoute: typeof CreatorRoute
   LoginRoute: typeof LoginRoute
+  MessagesRoute: typeof MessagesRoute
   BrandProposalsRoute: typeof BrandProposalsRoute
   CampaignsIdRoute: typeof CampaignsIdRoute
   CreatorApplicationsRoute: typeof CreatorApplicationsRoute
@@ -207,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/messages': {
+      id: '/messages'
+      path: '/messages'
+      fullPath: '/messages'
+      preLoaderRoute: typeof MessagesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/brand/': {
@@ -279,6 +299,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CreatorRoute: CreatorRoute,
   LoginRoute: LoginRoute,
+  MessagesRoute: MessagesRoute,
   BrandProposalsRoute: BrandProposalsRoute,
   CampaignsIdRoute: CampaignsIdRoute,
   CreatorApplicationsRoute: CreatorApplicationsRoute,

@@ -8,6 +8,7 @@ import {
   type ApplicationStatusFilter,
 } from "@/lib/application-tracking";
 import { supabase } from "@/lib/supabase";
+import { canMessageApplication } from "@/lib/messaging";
 
 type Application = {
   id: string;
@@ -129,6 +130,7 @@ function CreatorApplications() {
         { to: "/creator", label: "Profile" },
         { to: "/creator/applications", label: "My Applications" },
         { to: "/campaigns", label: "Browse campaigns" },
+        { to: "/messages", label: "Messages" },
       ]}
     >
       <Panel title="Campaign applications">
@@ -195,6 +197,15 @@ function CreatorApplications() {
                           className="text-sm text-primary hover:underline"
                         >
                           Campaign details
+                        </Link>
+                      )}
+                      {canMessageApplication(application.status) && (
+                        <Link
+                          to="/messages"
+                          search={{ bidId: application.id }}
+                          className="btn btn-outline py-2"
+                        >
+                          Message Brand
                         </Link>
                       )}
                     </div>
