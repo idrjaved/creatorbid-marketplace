@@ -12,6 +12,7 @@ import {
   type ApplicationStatusFilter,
 } from "@/lib/application-tracking";
 import { supabase } from "@/lib/supabase";
+import { canMessageApplication } from "@/lib/messaging";
 
 type Bid = {
   id: string;
@@ -210,6 +211,7 @@ setLoading(false);
       items={[
         { to: "/brand", label: "Overview" },
         { to: "/brand/proposals", label: "Proposals" },
+        { to: "/messages", label: "Messages" },
       ]}
     >
       {campaignId && (
@@ -347,6 +349,16 @@ setLoading(false);
                           ${Number(bid.price_usd).toLocaleString()}
                         </p>
                         <p className="whitespace-pre-wrap text-sm">{bid.pitch}</p>
+
+                        {canMessageApplication(bid.status) && (
+                          <Link
+                            to="/messages"
+                            search={{ bidId: bid.id }}
+                            className="btn btn-outline py-2"
+                          >
+                            Message Creator
+                          </Link>
+                        )}
 
                         {bid.status === "pending" && (
                           <div className="flex gap-2">

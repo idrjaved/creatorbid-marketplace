@@ -212,6 +212,7 @@ function CreatorDashboard() {
         { to: "/creator", label: "Profile" },
         { to: "/creator/applications", label: "My Applications" },
         { to: "/campaigns", label: "Browse campaigns" },
+        { to: "/messages", label: "Messages" },
       ]}
     >
       <Panel

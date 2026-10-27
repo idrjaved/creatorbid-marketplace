@@ -134,7 +134,14 @@ function BrandDashboard() {
 
 
   return (
-    <DashboardShell title="Brand dashboard" items={[{ to: "/brand", label: "Overview" }, { to: "/brand/proposals", label: "Proposals" }]}>
+    <DashboardShell
+      title="Brand dashboard"
+      items={[
+        { to: "/brand", label: "Overview" },
+        { to: "/brand/proposals", label: "Proposals" },
+        { to: "/messages", label: "Messages" },
+      ]}
+    >
       <Panel
         title="Your campaigns"
         action={
