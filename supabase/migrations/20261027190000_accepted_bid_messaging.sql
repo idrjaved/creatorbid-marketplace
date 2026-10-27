@@ -178,7 +178,11 @@ create trigger validate_messaging_message
   before insert or update on public.messages
   for each row execute function public.validate_messaging_message();
 
+revoke all on function public.validate_messaging_message() from public, anon, authenticated;
+
 revoke all on public.conversations, public.messages from anon, authenticated, public;
 grant select, insert on public.conversations to authenticated;
 grant select, insert on public.messages to authenticated;
 grant update (read_at) on public.messages to authenticated;
+
+notify pgrst, 'reload schema';
