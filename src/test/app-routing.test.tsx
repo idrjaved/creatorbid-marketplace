@@ -20,6 +20,7 @@ describe("App routing", () => {
 
     const matches = router.matchRoutes("/creator/applications");
 
-    expect(matches.at(-1)?.routeId).toBe("/creator/applications");
+    expect(matches.at(-1)?.routeId).toBe("/creator_/applications");
+    expect(matches.map((match) => match.routeId)).not.toContain("/creator");
   });
 });

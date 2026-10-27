@@ -21,8 +21,9 @@ type Application = {
   };
 };
 
-export const Route = createFileRoute("/creator/applications")({
+export const Route = createFileRoute("/creator_/applications")({
   ssr: false,
+  head: () => ({ meta: [{ title: "My Applications — CreatorBid" }] }),
   loader: async () => {
     const {
       data: { user },
