@@ -1,4 +1,3 @@
-
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
@@ -34,6 +33,33 @@ export const Route = createFileRoute("/campaigns/$id")({
 
 function CampaignDetail() {
   const campaign = Route.useLoaderData();
+  const {
+    data: hasBid,
+    isLoading: isCheckingBid,
+    isError: bidCheckFailed,
+    refetch: refetchBid,
+  } = useQuery({
+    queryKey: ["campaign-bid", campaign.id],
+    queryFn: async () => {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+      if (!user) return false;
+
+      const { data, error } = await supabase
+        .from("bids")
+        .select("id")
+        .eq("campaign_id", campaign.id)
+        .eq("creator_id", user.id)
+        .maybeSingle();
+
+      if (error) throw error;
+      return Boolean(data);
+    },
+  });
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-5 py-10">
@@ -73,13 +99,36 @@ function CampaignDetail() {
             </p>
           </div>
 
-          <Link
-            to="/campaigns/$id/bid"
-            params={{ id: campaign.id }}
-            className="btn btn-primary w-full"
-          >
-            Submit a bid
-          </Link>
+          {isCheckingBid ? (
+            <button type="button" disabled className="btn btn-primary w-full">
+              Checking...
+            </button>
+          ) : bidCheckFailed ? (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-destructive">
+                Could not check whether you have already bid.
+              </p>
+              <button
+                type="button"
+                className="btn btn-outline w-full"
+                onClick={() => void refetchBid()}
+              >
+                Try again
+              </button>
+            </div>
+          ) : hasBid ? (
+            <button type="button" disabled className="btn btn-primary w-full">
+              Already Bid
+            </button>
+          ) : (
+            <Link
+              to="/campaigns/$id/bid"
+              params={{ id: campaign.id }}
+              className="btn btn-primary w-full"
+            >
+              Submit a bid
+            </Link>
+          )}
         </aside>
       </div>
     </div>
