@@ -6,6 +6,35 @@ export function getApplicationStatus(status: string): string {
   return status === "declined" ? "rejected" : status;
 }
 
+export function getCreatorProfileUrl(profile: {
+  tiktok: string | null;
+  instagram: string | null;
+  youtube: string | null;
+}): string | null {
+  return (
+    [profile.tiktok, profile.instagram, profile.youtube].find((value) => {
+      if (!value) return false;
+
+      try {
+        const { protocol } = new URL(value);
+        return protocol === "https:" || protocol === "http:";
+      } catch {
+        return false;
+      }
+    }) ?? null
+  );
+}
+
+export function countApplicationsByCampaign(
+  applications: Array<{ campaign_id: string }>,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const application of applications) {
+    counts.set(application.campaign_id, (counts.get(application.campaign_id) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export function filterApplications<T extends { status: string }>(
   applications: T[],
   status: ApplicationStatusFilter,

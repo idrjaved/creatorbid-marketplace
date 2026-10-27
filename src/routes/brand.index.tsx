@@ -9,6 +9,7 @@ import { Field } from "@/components/forms/Field";
 import { brandCampaignsQuery, demoBrandQuery, formatDate, formatUsd } from "@/lib/data";
 import { brandProfileSchema } from "@/lib/schemas";
 import { supabase } from "@/lib/supabase";
+import { countApplicationsByCampaign } from "@/lib/application-tracking";
 
 
 
@@ -23,9 +24,18 @@ loader: async () => {
  if (error || !user) {
   throw redirect({ to: "/login" });
 }
-  const { data: profile, error: profileError } = await supabase
-    .from("brand_profiles")
-    .select("*")
+ const { data: account, error: accountError } = await supabase
+   .from("profiles")
+   .select("role")
+   .eq("id", user.id)
+   .maybeSingle();
+
+ if (accountError) throw accountError;
+ if (account?.role !== "brand") throw redirect({ to: "/login" });
+
+ const { data: profile, error: profileError } = await supabase
+   .from("brand_profiles")
+   .select("*")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -39,7 +49,22 @@ loader: async () => {
 
   if (campaignsError) throw campaignsError;
 
-  return { profile, campaigns: campaigns ?? [] };
+  const campaignIds = (campaigns ?? []).map((campaign) => campaign.id);
+  const { data: bids, error: bidsError } = campaignIds.length
+    ? await supabase.from("bids").select("campaign_id").in("campaign_id", campaignIds)
+    : { data: [], error: null };
+
+  if (bidsError) throw bidsError;
+
+  const bidCounts = countApplicationsByCampaign(bids ?? []);
+
+  return {
+    profile,
+    campaigns: (campaigns ?? []).map((campaign) => ({
+      ...campaign,
+      bidCount: bidCounts.get(campaign.id) ?? 0,
+    })),
+  };
 },
   head: () => ({
   }),
@@ -110,7 +135,12 @@ const { campaigns } = Route.useLoaderData();
               </div>
               <div className="flex items-center gap-4 text-sm">
                 <span>{formatUsd(c.budget_usd ?? c.budgetUsd ?? 0)}</span>
-                <span className="text-muted-foreground">{c.bidCount} bids</span>
+                <span className="text-muted-foreground">
+                  {c.bidCount} {c.bidCount === 1 ? "application" : "applications"}
+                </span>
+                <Link to="/brand/proposals" className="btn btn-outline py-2">
+                  View Applications
+                </Link>
                 {c.isDemo && <DemoBadge />}
               </div>
             </div>

@@ -1,7 +1,14 @@
 
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import {
+  APPLICATION_STATUS_FILTERS,
+  filterApplications,
+  getApplicationStatus,
+  getCreatorProfileUrl,
+  type ApplicationStatusFilter,
+} from "@/lib/application-tracking";
 import { supabase } from "@/lib/supabase";
 
 type Bid = {
@@ -30,12 +37,30 @@ type Campaign = {
 
 export const Route = createFileRoute("/brand/proposals")({
   ssr: false,
+  loader: async () => {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user) throw redirect({ to: "/login" });
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profileError) throw profileError;
+    if (profile?.role !== "brand") throw redirect({ to: "/login" });
+  },
   component: Proposals,
 });
 
 function Proposals() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [bids, setBids] = useState<Bid[]>([]);
+  const [statusFilter, setStatusFilter] = useState<ApplicationStatusFilter>("all");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [updating, setUpdating] = useState<string | null>(null);
@@ -55,14 +80,14 @@ function Proposals() {
       return;
     }
 
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
       .maybeSingle();
 
-    if (profile?.role !== "brand") {
-      setMessage("Please log in with a brand account to review proposals.");
+    if (profileError || profile?.role !== "brand") {
+      setMessage("Please log in with a brand account to review applications.");
       setLoading(false);
       return;
     }
@@ -79,16 +104,25 @@ function Proposals() {
       return;
     }
 
-  const { data: bidData, error: bidError } = await supabase
-  .from("bids")
-  .select("id, campaign_id, creator_id, price_usd, pitch, status, created_at")
-  .order("created_at", { ascending: false });
+  const campaignIds = (campaignData ?? []).map((campaign) => campaign.id);
+  if (campaignIds.length === 0) {
+    setCampaigns([]);
+    setBids([]);
+    setLoading(false);
+    return;
+  }
 
-if (bidError) {
-  setMessage(bidError.message);
-  setLoading(false);
-  return;
-}
+  const { data: bidData, error: bidError } = await supabase
+    .from("bids")
+    .select("id, campaign_id, creator_id, price_usd, pitch, status, created_at")
+    .in("campaign_id", campaignIds)
+    .order("created_at", { ascending: false });
+
+  if (bidError) {
+    setMessage(bidError.message);
+    setLoading(false);
+    return;
+  }
 
 const creatorIds = [...new Set((bidData ?? []).map((bid) => bid.creator_id))];
 
@@ -126,6 +160,9 @@ setLoading(false);
   }, []);
 
   async function updateBid(bidId: string, status: "accepted" | "rejected") {
+    const action = status === "accepted" ? "accept" : "reject";
+    if (!window.confirm(`Are you sure you want to ${action} this application?`)) return;
+
     setUpdating(bidId);
     setMessage("");
 
@@ -145,6 +182,8 @@ setLoading(false);
 
     setUpdating(null);
   }
+
+  const filteredBids = filterApplications(bids, statusFilter);
 
   return (
     <DashboardShell
@@ -170,8 +209,25 @@ setLoading(false);
       ) : (
         <>
           {message && <p role="status" className="mb-4 text-sm">{message}</p>}
+          <div className="mb-5 flex flex-wrap gap-2" aria-label="Filter applications by status">
+            {APPLICATION_STATUS_FILTERS.map((status) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={statusFilter === status}
+                onClick={() => setStatusFilter(status)}
+                className={
+                  statusFilter === status
+                    ? "btn btn-primary py-2 capitalize"
+                    : "btn btn-outline py-2 capitalize"
+                }
+              >
+                {status}
+              </button>
+            ))}
+          </div>
           {campaigns.map((campaign) => {
-            const campaignBids = bids.filter(
+            const campaignBids = filteredBids.filter(
               (bid) => bid.campaign_id === campaign.id
             );
 
@@ -186,7 +242,11 @@ setLoading(false);
                 }
               >
                 {campaignBids.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No bids yet.</p>
+                  <p className="text-sm text-muted-foreground">
+                    {bids.some((bid) => bid.campaign_id === campaign.id)
+                      ? "No applications match this status filter."
+                      : "No applications yet."}
+                  </p>
                 ) : (
                   <div className="divide-y">
                     {campaignBids.map((bid) => (
@@ -194,8 +254,18 @@ setLoading(false);
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="font-semibold">
-  {bid.creator_profile?.display_name || `Creator ${bid.creator_id.slice(0, 8)}`}
-</p>
+                              {bid.creator_profile?.display_name || `Creator ${bid.creator_id.slice(0, 8)}`}
+                            </p>
+                            {bid.creator_profile && getCreatorProfileUrl(bid.creator_profile) && (
+                              <a
+                                className="text-sm text-primary hover:underline"
+                                href={getCreatorProfileUrl(bid.creator_profile)!}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Open creator profile
+                              </a>
+                            )}
 
 {bid.creator_profile && (
   <div className="mt-1 space-y-1 text-sm text-muted-foreground">
@@ -225,7 +295,7 @@ setLoading(false);
                             </p>
                           </div>
                           <span className="rounded bg-secondary px-2 py-1 text-xs capitalize">
-                            {bid.status}
+                            {getApplicationStatus(bid.status)}
                           </span>
                         </div>
 
