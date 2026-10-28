@@ -6,27 +6,27 @@ import {
   DashboardShell,
   Panel,
 } from "@/components/dashboard/DashboardShell";
-import { MetricsProvenance, ProfileKindBadge } from "@/components/discovery/ProfileBadges";
-import { ShortlistPicker } from "@/components/discovery/ShortlistPicker";
-import { COUNTRIES } from "@/lib/country-options";
+import { COUNTRIES, formatCreatorLocation, parseLegacyLocation } from "@/lib/country-options";
+import { CREATOR_AVATAR_BUCKET } from "@/lib/creator-profile";
 import {
-  DISCOVERY_NOT_INSTALLED_MESSAGE,
-  DISCOVERY_PLATFORMS,
-  countryNameFor,
+  CREATOR_DISCOVERY_COLUMNS,
+  CREATOR_DISCOVERY_PLATFORMS,
   formatCompactNumber,
   formatEngagement,
-  getDiscoveryRpcParams,
-  getTotalPages,
-  isDiscoveryNotInstalled,
-  parseDiscoverySearch,
-} from "@/lib/discovery";
-import type { DiscoveryResult } from "@/lib/discovery";
+  formatRate,
+  getCreatorDiscoveryFilters,
+  getCreatorDiscoveryRange,
+  getCreatorDiscoveryTotalPages,
+  getCreatorPlatforms,
+  parseCreatorDiscoverySearch,
+} from "@/lib/creator-discovery";
+import type { CreatorDiscoveryRow, CreatorDiscoverySearch } from "@/lib/creator-discovery";
 import { supabase } from "@/lib/supabase";
-import { NICHES } from "@/lib/types";
+import { NICHES, normalizeNiche } from "@/lib/types";
 
 export const Route = createFileRoute("/discover")({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>) => parseDiscoverySearch(search),
+  validateSearch: (search: Record<string, unknown>) => parseCreatorDiscoverySearch(search),
   loader: async () => {
     const {
       data: { user },
@@ -44,34 +44,66 @@ export const Route = createFileRoute("/discover")({
   component: DiscoverCreators,
 });
 
+async function searchCreators(search: CreatorDiscoverySearch) {
+  let query = supabase
+    .from("creator_profiles")
+    .select(CREATOR_DISCOVERY_COLUMNS, { count: "exact" });
+  for (const op of getCreatorDiscoveryFilters(search)) {
+    if (op.type === "gte") query = query.gte(op.column, op.value);
+    else if (op.type === "lte") query = query.lte(op.column, op.value);
+    else if (op.type === "eq") query = query.eq(op.column, op.value);
+    else if (op.type === "ilike") query = query.ilike(op.column, op.value);
+    else if (op.type === "notEmpty") query = query.not(op.column, "is", null).neq(op.column, "");
+    else query = query.or(op.expression);
+  }
+  const { from, to } = getCreatorDiscoveryRange(search.page);
+  return query
+    .order("followers", { ascending: false, nullsFirst: false })
+    .order("id")
+    .range(from, to);
+}
+
+function creatorLocation(creator: CreatorDiscoveryRow): string {
+  const legacy = parseLegacyLocation(creator.location_legacy ?? "");
+  return formatCreatorLocation(
+    creator.location_city ?? legacy.city,
+    creator.location_country ?? legacy.country,
+  );
+}
+
+function creatorCategories(creator: CreatorDiscoveryRow): string[] {
+  const categories = (creator.niche ?? "")
+    .split(",")
+    .map((value) => normalizeNiche(value.trim()))
+    .filter(Boolean);
+  if (creator.other_niche) categories.push(creator.other_niche);
+  return [...new Set(categories)];
+}
+
 function DiscoverCreators() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/discover" });
-  const [results, setResults] = useState<DiscoveryResult[]>([]);
+  const [creators, setCreators] = useState<CreatorDiscoveryRow[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [openSave, setOpenSave] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
-    void supabase
-      .rpc("search_discovery_creators", getDiscoveryRpcParams(search))
-      .then(({ data, error: rpcError }) => {
-        if (!active) return;
-        if (rpcError) {
-          setError(
-            isDiscoveryNotInstalled(rpcError)
-              ? DISCOVERY_NOT_INSTALLED_MESSAGE
-              : "Could not load creators. Please try again.",
-          );
-          setResults([]);
-        } else {
-          setResults((data ?? []) as DiscoveryResult[]);
-        }
-        setLoading(false);
-      });
+    void searchCreators(search).then(({ data, count, error: queryError }) => {
+      if (!active) return;
+      if (queryError) {
+        setError("Could not load creators. Please try again.");
+        setCreators([]);
+        setTotal(0);
+      } else {
+        setCreators((data ?? []) as unknown as CreatorDiscoveryRow[]);
+        setTotal(count ?? 0);
+      }
+      setLoading(false);
+    });
     return () => {
       active = false;
     };
@@ -80,31 +112,45 @@ function DiscoverCreators() {
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const value = (name: string) => String(form.get(name) ?? "");
-    void navigate({
-      search: parseDiscoverySearch({
-        q: value("q"),
-        country: value("country"),
-        niche: value("niche"),
-        platform: value("platform"),
-        minFollowers: value("minFollowers"),
-        maxFollowers: value("maxFollowers"),
-        minEngagement: value("minEngagement"),
-        maxEngagement: value("maxEngagement"),
-      }),
-    });
+    const raw: Record<string, unknown> = {};
+    for (const name of [
+      "q",
+      "country",
+      "city",
+      "niche",
+      "platform",
+      "minFollowers",
+      "maxFollowers",
+      "minEngagement",
+      "maxEngagement",
+      "minRate",
+      "maxRate",
+    ])
+      raw[name] = String(form.get(name) ?? "");
+    void navigate({ search: parseCreatorDiscoverySearch(raw) });
   }
 
-  const total = results[0]?.total_count ?? 0;
   const page = search.page ?? 1;
-  const totalPages = getTotalPages(total);
+  const totalPages = getCreatorDiscoveryTotalPages(total);
   const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
+  const numberField = (name: string, label: string, value: number | undefined, max?: number) => (
+    <input
+      name={name}
+      type="number"
+      min={0}
+      {...(max ? { max, step: "0.1" } : {})}
+      defaultValue={value}
+      placeholder={label}
+      aria-label={label}
+      className={field}
+    />
+  );
 
   return (
     <DashboardShell title="Discover Creators" items={BRAND_DASHBOARD_ITEMS}>
       <p className="text-sm text-muted-foreground">
-        Search creators worldwide. Each profile shows where its metrics come from and when they were
-        last updated. Profiles labelled &quot;Demo data&quot; are fictional.
+        Browse registered CreatorBid creators. Followers, views, engagement and rates are
+        self-reported by each creator and have not been independently verified.
       </p>
 
       <Panel title="Filters">
@@ -128,19 +174,8 @@ function DiscoverCreators() {
             className={field}
           >
             <option value="">Any platform</option>
-            {DISCOVERY_PLATFORMS.map((p) => (
+            {CREATOR_DISCOVERY_PLATFORMS.map((p) => (
               <option key={p}>{p}</option>
-            ))}
-          </select>
-          <select
-            name="country"
-            defaultValue={search.country ?? ""}
-            aria-label="Country"
-            className={field}
-          >
-            <option value="">Any country</option>
-            {COUNTRIES.map((c) => (
-              <option key={c}>{c}</option>
             ))}
           </select>
           <select
@@ -154,46 +189,31 @@ function DiscoverCreators() {
               <option key={n}>{n}</option>
             ))}
           </select>
+          <select
+            name="country"
+            defaultValue={search.country ?? ""}
+            aria-label="Country"
+            className={field}
+          >
+            <option value="">Any country</option>
+            {COUNTRIES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
           <input
-            name="minFollowers"
-            type="number"
-            min={0}
-            defaultValue={search.minFollowers}
-            placeholder="Min followers"
-            aria-label="Minimum followers"
+            name="city"
+            defaultValue={search.city}
+            maxLength={100}
+            placeholder="City"
+            aria-label="City"
             className={field}
           />
-          <input
-            name="maxFollowers"
-            type="number"
-            min={0}
-            defaultValue={search.maxFollowers}
-            placeholder="Max followers"
-            aria-label="Maximum followers"
-            className={field}
-          />
-          <input
-            name="minEngagement"
-            type="number"
-            min={0}
-            max={100}
-            step="0.1"
-            defaultValue={search.minEngagement}
-            placeholder="Min engagement %"
-            aria-label="Minimum engagement rate"
-            className={field}
-          />
-          <input
-            name="maxEngagement"
-            type="number"
-            min={0}
-            max={100}
-            step="0.1"
-            defaultValue={search.maxEngagement}
-            placeholder="Max engagement %"
-            aria-label="Maximum engagement rate"
-            className={field}
-          />
+          {numberField("minFollowers", "Min followers", search.minFollowers)}
+          {numberField("maxFollowers", "Max followers", search.maxFollowers)}
+          {numberField("minEngagement", "Min engagement %", search.minEngagement, 100)}
+          {numberField("maxEngagement", "Max engagement %", search.maxEngagement, 100)}
+          {numberField("minRate", "Min rate (USD)", search.minRate)}
+          {numberField("maxRate", "Max rate (USD)", search.maxRate)}
           <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
             <button type="submit" className="btn btn-primary py-2">
               Search
@@ -214,65 +234,78 @@ function DiscoverCreators() {
           <p role="alert">{error}</p>
         ) : loading ? (
           <p>Loading creators...</p>
-        ) : results.length === 0 ? (
+        ) : creators.length === 0 ? (
           <p>No creators match these filters yet. Try widening your search.</p>
         ) : (
-          <ul className="grid gap-4">
-            {results.map((creator) => (
-              <li key={creator.id} className="rounded-xl border p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="grid gap-1">
-                    <Link
-                      to="/discover/$id"
-                      params={{ id: creator.id }}
-                      className="text-lg font-semibold hover:underline"
-                    >
-                      {creator.display_name}
-                    </Link>
-                    <p className="text-sm text-muted-foreground">
-                      {creator.platform} · @{creator.username}
-                      {creator.country_code
-                        ? ` · ${[creator.city, countryNameFor(creator.country_code)].filter(Boolean).join(", ")}`
-                        : ""}
-                    </p>
-                    <p className="text-sm text-muted-foreground">{creator.niches.join(", ")}</p>
+          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {creators.map((creator) => {
+              const avatarUrl = creator.avatar_path
+                ? supabase.storage.from(CREATOR_AVATAR_BUCKET).getPublicUrl(creator.avatar_path)
+                    .data.publicUrl
+                : null;
+              const name = creator.display_name?.trim() || "Creator";
+              const location = creatorLocation(creator);
+              const categories = creatorCategories(creator);
+              return (
+                <li key={creator.id} className="flex flex-col gap-3 rounded-xl border p-4">
+                  <div className="flex items-center gap-3">
+                    {avatarUrl ? (
+                      <img src={avatarUrl} alt="" className="size-12 rounded-xl object-cover" />
+                    ) : (
+                      <div className="flex size-12 items-center justify-center rounded-xl bg-accent text-lg font-semibold text-accent-foreground">
+                        {name.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <Link
+                        to="/creators/$id"
+                        params={{ id: creator.id }}
+                        className="block truncate font-semibold hover:underline"
+                      >
+                        {name}
+                      </Link>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {location || "Location not added"}
+                      </p>
+                    </div>
                   </div>
-                  <ProfileKindBadge {...creator} />
-                </div>
-                <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
-                  <div>
-                    <dt className="text-muted-foreground">Followers</dt>
-                    <dd className="font-semibold">{formatCompactNumber(creator.followers)}</dd>
+                  {categories.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {categories.slice(0, 3).map((category) => (
+                        <span
+                          key={category}
+                          className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground"
+                        >
+                          {category}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <dl className="grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <dt className="text-muted-foreground">Followers</dt>
+                      <dd className="font-semibold">{formatCompactNumber(creator.followers)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Avg. views</dt>
+                      <dd className="font-semibold">{formatCompactNumber(creator.avg_views)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Engagement</dt>
+                      <dd className="font-semibold">{formatEngagement(creator.engagement_rate)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Rate per post</dt>
+                      <dd className="font-semibold">{formatRate(creator.asking_rate_usd)}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{getCreatorPlatforms(creator).join(" · ") || "No platforms listed"}</span>
+                    <span>Self-reported</span>
                   </div>
-                  <div>
-                    <dt className="text-muted-foreground">Avg. views</dt>
-                    <dd className="font-semibold">{formatCompactNumber(creator.avg_views)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Engagement</dt>
-                    <dd className="font-semibold">{formatEngagement(creator.engagement_rate)}</dd>
-                  </div>
-                </dl>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <MetricsProvenance
-                    origin={creator.metrics_origin}
-                    updatedAt={creator.metrics_updated_at}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-outline py-1.5 text-sm"
-                    onClick={() => setOpenSave(openSave === creator.id ? null : creator.id)}
-                  >
-                    Save to shortlist
-                  </button>
-                </div>
-                {openSave === creator.id && (
-                  <div className="mt-3">
-                    <ShortlistPicker creatorId={creator.id} />
-                  </div>
-                )}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
         {totalPages > 1 && (
