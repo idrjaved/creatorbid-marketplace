@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { CreatorLists } from "@/hooks/use-creator-lists";
 
@@ -15,6 +15,7 @@ export function CreatorListControls({
   const [open, setOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [formError, setFormError] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
   const saved = lists.isSaved(creatorId);
   const saving = lists.pending === `save:${creatorId}`;
 
@@ -22,8 +23,32 @@ export function CreatorListControls({
     event.preventDefault();
     const message = await lists.createList(newName, creatorId);
     setFormError(message ?? "");
-    if (!message) setNewName("");
+    if (!message) {
+      setNewName("");
+      setOpen(false);
+    }
   }
+
+  async function onToggleShortlist(shortlistId: string) {
+    const ok = await lists.toggleShortlist(shortlistId, creatorId);
+    if (ok) setOpen(false);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   if (lists.loading) {
     return <span className="text-xs text-muted-foreground">Loading lists...</span>;
@@ -37,7 +62,7 @@ export function CreatorListControls({
   }
 
   return (
-    <div className="relative flex flex-wrap items-center gap-2">
+    <div ref={containerRef} className="relative flex flex-wrap items-center gap-2">
       <button
         type="button"
         aria-pressed={saved}
@@ -70,7 +95,7 @@ export function CreatorListControls({
                       type="checkbox"
                       checked={lists.isInShortlist(list.id, creatorId)}
                       disabled={lists.pending === `list:${list.id}:${creatorId}`}
-                      onChange={() => void lists.toggleShortlist(list.id, creatorId)}
+                      onChange={() => void onToggleShortlist(list.id)}
                     />
                     <span className="truncate">{list.name}</span>
                   </label>

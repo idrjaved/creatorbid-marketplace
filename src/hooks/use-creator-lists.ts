@@ -108,11 +108,19 @@ export function useCreatorLists(client: SupabaseClient = supabase) {
         setPending(null);
         return describeSavedCreatorsError(createError, "Could not create the shortlist.");
       }
-      if (creatorId) await addToShortlist(client, brandId, created.id, creatorId);
+      let addError: { code?: string } | null = null;
+      if (creatorId) {
+        addError = (await addToShortlist(client, brandId, created.id, creatorId)).error;
+      }
       const result = await loadSavedCreatorsData(client);
       if (result.data) setData(result.data);
       setPending(null);
-      return null;
+      return addError
+        ? describeSavedCreatorsError(
+            addError,
+            "The shortlist was created but the creator could not be added.",
+          )
+        : null;
     },
     renameList: async (id: string, name: string): Promise<string | null> => {
       const invalid = validateShortlistName(name);
