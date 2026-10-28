@@ -77,6 +77,17 @@ public creator profile table, restricts campaign updates to the owning brand, an
 trigger that rejects bid inserts unless the campaign is open. It preserves current campaigns,
 bids, and conversations.
 
+### Enable Creator Discovery
+
+After the migrations above, apply
+[`20261028190000_creator_directory_rpc.sql`](./supabase/migrations/20261028190000_creator_directory_rpc.sql)
+once in the Supabase Dashboard SQL Editor. It adds `SECURITY DEFINER` functions
+(`search_creator_directory`, `get_creator_directory_profile`, `creator_directory_is_brand`) that let only signed-in
+brand accounts read approved public creator fields. It grants brands no direct `SELECT` on
+`creator_profiles`, changes no table, grant or RLS policy, never reads `creator_private_profiles`, and is
+safe to rerun. Until it is applied, `/discover` shows a "not enabled" message and creator profile pages keep
+using the existing RLS-protected read.
+
 ### Enable campaign publisher names
 
 Campaign creation stores the authenticated brand user ID in `campaigns.brand_id`, and the brand profile upsert stores that same ID in `brand_profiles.id`. Profile names use the `company_name` column. The app reads this association from the authenticated-only `campaign_brand_names` view.

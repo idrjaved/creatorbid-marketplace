@@ -7,6 +7,7 @@ import {
   MessageSquareText,
   Search,
   UserRound,
+  Users,
 } from "lucide-react";
 import { UnreadMessagesBadge } from "./UnreadMessagesBadge";
 
@@ -17,6 +18,7 @@ type Item = {
     | "/brand"
     | "/brand/campaigns"
     | "/brand/proposals"
+    | "/discover"
     | "/campaigns"
     | "/messages";
   label: string;
@@ -33,6 +35,7 @@ export const BRAND_DASHBOARD_ITEMS: Item[] = [
   { to: "/brand", label: "Overview" },
   { to: "/brand/campaigns", label: "Campaigns" },
   { to: "/brand/proposals", label: "Proposals" },
+  { to: "/discover", label: "Discover Creators" },
   { to: "/messages", label: "Messages" },
 ];
 
@@ -42,6 +45,7 @@ const itemIcons = {
   "/brand": Building2,
   "/brand/campaigns": ClipboardList,
   "/brand/proposals": ClipboardCheck,
+  "/discover": Users,
   "/campaigns": Search,
   "/messages": MessageSquareText,
 } as const;

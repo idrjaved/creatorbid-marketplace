@@ -1,0 +1,2 @@
+-- Scratch-database test for 20261028190000_creator_directory_rpc.sql. Never run against production.
+-- Usage: psql -v ON_ERROR_STOP=1 -f stub_supabase.sql -f creator_directory_fixture.sql -f migration -f this file

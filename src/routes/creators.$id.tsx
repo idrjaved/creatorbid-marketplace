@@ -27,6 +27,30 @@ import { safeExternalUrl } from "@/lib/utils";
 import { CREATOR_AVATAR_BUCKET } from "@/lib/creator-profile";
 import { supabase } from "@/lib/supabase";
 
+const CREATOR_PROFILE_COLUMNS =
+  "id, display_name, bio, tiktok, instagram, youtube, niche, other_niche, followers, avg_views, engagement_rate, portfolio_url, asking_rate_usd, avatar_path, location_city, location_country, location_legacy, featured_videos";
+
+type CreatorProfileRow = {
+  id: string;
+  display_name: string | null;
+  bio: string | null;
+  tiktok: string | null;
+  instagram: string | null;
+  youtube: string | null;
+  niche: string | null;
+  other_niche: string | null;
+  followers: number | null;
+  avg_views: number | null;
+  engagement_rate: number | null;
+  portfolio_url: string | null;
+  asking_rate_usd: number | null;
+  avatar_path: string | null;
+  location_city: string | null;
+  location_country: string | null;
+  location_legacy: string | null;
+  featured_videos: unknown;
+};
+
 export const Route = createFileRoute("/creators/$id")({
   ssr: false,
   loader: async ({ params }) => {
@@ -44,13 +68,19 @@ export const Route = createFileRoute("/creators/$id")({
     if (accountError) throw accountError;
     if (account?.role !== "brand") throw redirect({ to: "/login" });
 
-    const { data, error } = await supabase
-      .from("creator_profiles")
-      .select(
-        "id, display_name, bio, tiktok, instagram, youtube, niche, other_niche, followers, avg_views, engagement_rate, portfolio_url, asking_rate_usd, avatar_path, location_city, location_country, location_legacy, featured_videos",
-      )
-      .eq("id", params.id)
-      .maybeSingle();
+    const rpc = await supabase.rpc("get_creator_directory_profile", { p_creator_id: params.id });
+    let data = (rpc.data as unknown as CreatorProfileRow[] | null)?.[0] ?? null;
+    let error = rpc.error;
+    if (error && (error.code === "PGRST202" || error.code === "42883")) {
+      // Directory function not installed yet: fall back to the existing RLS-protected read.
+      const direct = await supabase
+        .from("creator_profiles")
+        .select(CREATOR_PROFILE_COLUMNS)
+        .eq("id", params.id)
+        .maybeSingle();
+      data = direct.data as unknown as CreatorProfileRow | null;
+      error = direct.error;
+    }
     if (error) throw error;
     if (!data) throw notFound();
 
