@@ -66,10 +66,7 @@ export function CreatorProfileOverview({
       Icon: DollarSign,
     },
   ];
-  const categories = [
-    ...profile.niches,
-    ...(profile.otherNiche ? [profile.otherNiche] : []),
-  ];
+  const categories = [...profile.niches, ...(profile.otherNiche ? [profile.otherNiche] : [])];
 
   return (
     <div className="space-y-6">

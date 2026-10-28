@@ -1,10 +1,9 @@
-
 import { useState } from "react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { supabase } from "@/lib/supabase";
 import { withCampaignBrandId } from "@/lib/campaign-brands";
-import { PLATFORMS, NICHES } from "@/lib/types";
+import { NICHES, normalizeNiche, PLATFORMS } from "@/lib/types";
 
 export const Route = createFileRoute("/brand/campaigns/new")({
   ssr: false,
@@ -22,7 +21,10 @@ function NewCampaign() {
     setMessage("");
 
     const formData = new FormData(event.currentTarget);
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
 
     if (userError || !user) {
       setMessage("Please log in with your brand account.");
@@ -33,12 +35,20 @@ function NewCampaign() {
     const title = String(formData.get("title") || "").trim();
     const description = String(formData.get("description") || "").trim();
     const platform = String(formData.get("platform") || "TikTok");
-    const niche = String(formData.get("niche") || "Lifestyle");
+    const niche = normalizeNiche(String(formData.get("niche") || "Lifestyle"));
     const budget = Number(formData.get("budget") || 0);
     const deadline = String(formData.get("deadline") || "") || null;
 
-    if (!title || !description || budget <= 0) {
-      setMessage("Please enter a title, campaign brief, and budget greater than zero.");
+    if (
+      !title ||
+      !description ||
+      budget <= 0 ||
+      !PLATFORMS.includes(platform as (typeof PLATFORMS)[number]) ||
+      !NICHES.includes(niche as (typeof NICHES)[number])
+    ) {
+      setMessage(
+        "Enter a title, campaign brief, and positive budget, and choose an available platform and category.",
+      );
       setSaving(false);
       return;
     }
@@ -127,19 +137,19 @@ function NewCampaign() {
             <label htmlFor="niche" className="mb-1 block text-sm font-medium">
               Niche
             </label>
-            <select
+            <input
               id="niche"
               name="niche"
+              list="campaign-niche-options"
               required
               className="field-input w-full"
               defaultValue="Lifestyle"
-            >
+            />
+            <datalist id="campaign-niche-options">
               {NICHES.map((niche) => (
-                <option key={niche} value={niche}>
-                  {niche}
-                </option>
+                <option key={niche} value={niche} />
               ))}
-            </select>
+            </datalist>
           </div>
 
           <div>
@@ -177,11 +187,7 @@ function NewCampaign() {
           )}
 
           <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn btn-primary"
-            >
+            <button type="submit" disabled={saving} className="btn btn-primary">
               {saving ? "Creating..." : "Create campaign"}
             </button>
 
