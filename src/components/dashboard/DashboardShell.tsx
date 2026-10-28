@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import {
+  Bookmark,
   Building2,
   ClipboardCheck,
   ClipboardList,
@@ -19,6 +20,7 @@ type Item = {
     | "/brand/campaigns"
     | "/brand/proposals"
     | "/discover"
+    | "/brand/saved"
     | "/campaigns"
     | "/messages";
   label: string;
@@ -36,6 +38,7 @@ export const BRAND_DASHBOARD_ITEMS: Item[] = [
   { to: "/brand/campaigns", label: "Campaigns" },
   { to: "/brand/proposals", label: "Proposals" },
   { to: "/discover", label: "Discover Creators" },
+  { to: "/brand/saved", label: "Saved Creators" },
   { to: "/messages", label: "Messages" },
 ];
 
@@ -46,6 +49,7 @@ const itemIcons = {
   "/brand/campaigns": ClipboardList,
   "/brand/proposals": ClipboardCheck,
   "/discover": Users,
+  "/brand/saved": Bookmark,
   "/campaigns": Search,
   "/messages": MessageSquareText,
 } as const;

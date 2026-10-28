@@ -18,6 +18,7 @@ import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as BrandIndexRouteImport } from './routes/brand.index'
 import { Route as BrandProposalsRouteImport } from './routes/brand.proposals'
+import { Route as BrandSavedRouteImport } from './routes/brand.saved'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
 import { Route as CampaignsIdRouteImport } from './routes/campaigns.$id'
 import { Route as CreatorApplicationsRouteImport } from './routes/creator_.applications'
@@ -72,6 +73,11 @@ const BrandIndexRoute = BrandIndexRouteImport.update({
 const BrandProposalsRoute = BrandProposalsRouteImport.update({
   id: '/brand/proposals',
   path: '/brand/proposals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BrandSavedRoute = BrandSavedRouteImport.update({
+  id: '/brand/saved',
+  path: '/brand/saved',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CampaignsIndexRoute = CampaignsIndexRouteImport.update({
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/brand/proposals': typeof BrandProposalsRoute
+  '/brand/saved': typeof BrandSavedRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator/applications': typeof CreatorApplicationsRoute
   '/creators/$id': typeof CreatorsIdRoute
@@ -155,6 +162,7 @@ export interface FileRoutesByTo {
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/brand/proposals': typeof BrandProposalsRoute
+  '/brand/saved': typeof BrandSavedRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator/applications': typeof CreatorApplicationsRoute
   '/creators/$id': typeof CreatorsIdRoute
@@ -177,6 +185,7 @@ export interface FileRoutesById {
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/brand/proposals': typeof BrandProposalsRoute
+  '/brand/saved': typeof BrandSavedRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator_/applications': typeof CreatorApplicationsRoute
   '/creators/$id': typeof CreatorsIdRoute
@@ -200,6 +209,7 @@ export interface FileRouteTypes {
     | '/messages'
     | '/reset-password'
     | '/brand/proposals'
+    | '/brand/saved'
     | '/campaigns/$id'
     | '/creator/applications'
     | '/creators/$id'
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/messages'
     | '/reset-password'
     | '/brand/proposals'
+    | '/brand/saved'
     | '/campaigns/$id'
     | '/creator/applications'
     | '/creators/$id'
@@ -242,6 +253,7 @@ export interface FileRouteTypes {
     | '/messages'
     | '/reset-password'
     | '/brand/proposals'
+    | '/brand/saved'
     | '/campaigns/$id'
     | '/creator_/applications'
     | '/creators/$id'
@@ -264,6 +276,7 @@ export interface RootRouteChildren {
   MessagesRoute: typeof MessagesRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   BrandProposalsRoute: typeof BrandProposalsRoute
+  BrandSavedRoute: typeof BrandSavedRoute
   CampaignsIdRoute: typeof CampaignsIdRoute
   CreatorApplicationsRoute: typeof CreatorApplicationsRoute
   CreatorsIdRoute: typeof CreatorsIdRoute
@@ -340,6 +353,13 @@ declare module '@tanstack/react-router' {
       path: '/brand/proposals'
       fullPath: '/brand/proposals'
       preLoaderRoute: typeof BrandProposalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/brand/saved': {
+      id: '/brand/saved'
+      path: '/brand/saved'
+      fullPath: '/brand/saved'
+      preLoaderRoute: typeof BrandSavedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/campaigns/': {
@@ -424,6 +444,7 @@ const rootRouteChildren: RootRouteChildren = {
   MessagesRoute: MessagesRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   BrandProposalsRoute: BrandProposalsRoute,
+  BrandSavedRoute: BrandSavedRoute,
   CampaignsIdRoute: CampaignsIdRoute,
   CreatorApplicationsRoute: CreatorApplicationsRoute,
   CreatorsIdRoute: CreatorsIdRoute,

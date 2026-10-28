@@ -88,6 +88,20 @@ brand accounts read approved public creator fields. It grants brands no direct `
 safe to rerun. Until it is applied, `/discover` shows a "not enabled" message and creator profile pages keep
 using the existing RLS-protected read.
 
+### Enable saved creators and shortlists
+
+After the Creator Discovery migration, apply
+[`20261029100000_saved_creators_and_shortlists.sql`](./supabase/migrations/20261029100000_saved_creators_and_shortlists.sql)
+once in the Supabase Dashboard SQL Editor (it is repeatable and refuses to run if
+`creator_directory_is_brand()` is missing). It creates `saved_creators`, `creator_shortlists` and
+`shortlist_creators` with RLS so only the owning brand account can read or change its rows, prevents
+duplicate saves, duplicate shortlist entries and duplicate shortlist names per brand
+(case-insensitive), and adds `list_my_saved_creators()`, a `SECURITY DEFINER` function that returns
+approved public fields only for creators the calling brand saved or shortlisted. No existing table,
+grant or policy is changed. To verify, check in **Table Editor** that all three tables have RLS
+enabled. Until it is applied, the Saved Creators page and the Save/Shortlist buttons show a
+"not enabled" message.
+
 ### Enable campaign publisher names
 
 Campaign creation stores the authenticated brand user ID in `campaigns.brand_id`, and the brand profile upsert stores that same ID in `brand_profiles.id`. Profile names use the `company_name` column. The app reads this association from the authenticated-only `campaign_brand_names` view.

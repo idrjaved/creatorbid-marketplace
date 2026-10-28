@@ -10,6 +10,8 @@ import {
   Users,
   Youtube,
 } from "lucide-react";
+import { CreatorListControls } from "@/components/creators/CreatorListControls";
+import { useCreatorLists } from "@/hooks/use-creator-lists";
 import {
   BRAND_DASHBOARD_ITEMS,
   DashboardShell,
@@ -119,6 +121,7 @@ export const Route = createFileRoute("/creators/$id")({
 
 function BrandCreatorProfile() {
   const creator = Route.useLoaderData();
+  const lists = useCreatorLists();
   const socialLinks = [
     { label: "TikTok", url: creator.tiktok, Icon: Music2 },
     { label: "Instagram", url: creator.instagram, Icon: Instagram },
@@ -165,6 +168,13 @@ function BrandCreatorProfile() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {creator.location || "Location not added"}
               </p>
+              <div className="mt-3">
+                <CreatorListControls
+                  creatorId={creator.id}
+                  creatorName={creator.display_name || "Creator"}
+                  lists={lists}
+                />
+              </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {creator.categories.map((category) => (
                   <span

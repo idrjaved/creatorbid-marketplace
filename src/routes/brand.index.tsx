@@ -182,6 +182,18 @@ function BrandDashboard() {
           ))}
         </div>
       </Panel>
+      <Panel
+        title="Saved creators"
+        action={
+          <Link to="/brand/saved" className="btn btn-outline py-2">
+            Open Saved Creators
+          </Link>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          Review creators you've saved and organise them into named shortlists.
+        </p>
+      </Panel>
       {message && (
         <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
           {message}
