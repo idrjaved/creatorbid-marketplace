@@ -320,7 +320,7 @@ setLoading(false);
     )}
 
     {bid.creator_profile.followers != null && (
-      <p>Followers: {Number(bid.creator_profile.followers).toLocaleString()}</p>
+      <p>Total Followers: {Number(bid.creator_profile.followers).toLocaleString()}</p>
     )}
 
     {bid.creator_profile.tiktok && (

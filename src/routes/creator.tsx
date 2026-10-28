@@ -1,10 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import { ProfileCompletion } from "@/components/dashboard/ProfileCompletion";
 import { Field } from "@/components/forms/Field";
+import {
+  CREATOR_AVATAR_BUCKET,
+  getCreatorAvatarError,
+  getCreatorAvatarExtension,
+  getCreatorProfileUpdate,
+  getPrivateCreatorProfileUpdate,
+} from "@/lib/creator-profile";
 import { supabase } from "@/lib/supabase";
 import { creatorProfileSchema } from "@/lib/schemas";
 import { NICHES } from "@/lib/types";
@@ -42,6 +50,14 @@ export const Route = createFileRoute("/creator")({
 
     if (profileError) throw profileError;
 
+    const { data: privateProfile, error: privateProfileError } = await supabase
+      .from("creator_private_profiles")
+      .select("gender, age")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (privateProfileError) throw privateProfileError;
+
     const niches = (data?.niche ?? "")
       .split(",")
       .map((niche: string) => niche.trim())
@@ -50,9 +66,15 @@ export const Route = createFileRoute("/creator")({
     return {
       id: user.id,
       displayName: data?.display_name || user.user_metadata?.["full_name"] || "",
+      avatarPath: data?.avatar_path ?? null,
+      avatarUrl: data?.avatar_path
+        ? supabase.storage.from(CREATOR_AVATAR_BUCKET).getPublicUrl(data.avatar_path).data.publicUrl
+        : null,
       bio: typeof user.user_metadata?.["bio"] === "string" ? user.user_metadata["bio"] : "",
       location:
         typeof user.user_metadata?.["location"] === "string" ? user.user_metadata["location"] : "",
+      gender: privateProfile?.gender ?? "",
+      age: privateProfile?.age == null ? "" : String(privateProfile.age),
       socials: {
         tiktok: data?.tiktok || "",
         instagram: data?.instagram || "",
@@ -98,6 +120,9 @@ function CreatorDashboard() {
   const [savedProfile, setSavedProfile] = useState(profile);
   const [isEditing, setIsEditing] = useState(false);
   const [message, setMessage] = useState("");
+  const [selectedAvatar, setSelectedAvatar] = useState<File | null>(null);
+  const [avatarRemoved, setAvatarRemoved] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const {
     register,
     watch,
@@ -109,6 +134,24 @@ function CreatorDashboard() {
     mode: "onTouched",
     defaultValues: getProfileFormValues(profile),
   });
+
+  useEffect(() => {
+    if (!selectedAvatar) {
+      setAvatarPreview(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(selectedAvatar);
+    setAvatarPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [selectedAvatar]);
+
+  function startEditing() {
+    setSelectedAvatar(null);
+    setAvatarRemoved(false);
+    setMessage("");
+    setIsEditing(true);
+  }
 
   const onSubmit = handleSubmit(async (values) => {
     setMessage("");
@@ -134,45 +177,63 @@ function CreatorDashboard() {
       return;
     }
 
-    const { error: profileError } = await supabase.from("creator_profiles").upsert(
-      {
-        id: user.id,
-        display_name: values.displayName.trim(),
-        tiktok: values.tiktok,
-        instagram: values.instagram,
-        youtube: values.youtube,
-        niche: values.niches.join(", "),
-        followers: Number(values.followers),
-        avg_views: Number(values.avgViews),
-        engagement_rate: Number(values.engagementRate),
-        portfolio_url: values.portfolioUrl,
-        asking_rate_usd: Number(values.askingRateUsd),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" },
-    );
+    let nextAvatarPath = avatarRemoved ? null : savedProfile.avatarPath;
+    let uploadedAvatarPath: string | null = null;
+    if (selectedAvatar) {
+      const avatarPath = `${user.id}/${crypto.randomUUID()}.${getCreatorAvatarExtension(selectedAvatar)}`;
+      const { error: uploadError } = await supabase.storage
+        .from(CREATOR_AVATAR_BUCKET)
+        .upload(avatarPath, selectedAvatar, {
+          cacheControl: "31536000",
+          contentType: selectedAvatar.type,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        setMessage(`Could not upload profile picture: ${uploadError.message}`);
+        return;
+      }
+
+      uploadedAvatarPath = avatarPath;
+      nextAvatarPath = avatarPath;
+    }
+
+    const { error: privateProfileError } = await supabase
+      .from("creator_private_profiles")
+      .upsert(getPrivateCreatorProfileUpdate(user.id, values), { onConflict: "id" });
+
+    if (privateProfileError) {
+      if (uploadedAvatarPath) {
+        await supabase.storage.from(CREATOR_AVATAR_BUCKET).remove([uploadedAvatarPath]);
+      }
+      setMessage(`Could not save your private details: ${privateProfileError.message}`);
+      return;
+    }
+
+    const { error: profileError } = await supabase
+      .from("creator_profiles")
+      .upsert(getCreatorProfileUpdate(user.id, values, nextAvatarPath), { onConflict: "id" });
 
     if (profileError) {
+      if (uploadedAvatarPath) {
+        await supabase.storage.from(CREATOR_AVATAR_BUCKET).remove([uploadedAvatarPath]);
+      }
       setMessage(`Could not save profile: ${profileError.message}`);
       return;
     }
 
-    const { error: metadataError } = await supabase.auth.updateUser({
-      data: { bio: values.bio.trim(), location: values.location.trim() },
-    });
-
-    if (metadataError) {
-      setMessage(
-        `Your profile details were saved, but your bio and location could not be saved: ${metadataError.message}`,
-      );
-      return;
-    }
-
+    const avatarUrl = nextAvatarPath
+      ? supabase.storage.from(CREATOR_AVATAR_BUCKET).getPublicUrl(nextAvatarPath).data.publicUrl
+      : null;
     setSavedProfile({
       ...savedProfile,
       displayName: values.displayName.trim(),
+      avatarPath: nextAvatarPath,
+      avatarUrl,
       bio: values.bio.trim(),
       location: values.location.trim(),
+      gender: values.gender,
+      age: values.age === "" ? "" : String(values.age),
       socials: {
         tiktok: values.tiktok,
         instagram: values.instagram,
@@ -187,9 +248,34 @@ function CreatorDashboard() {
       portfolio: values.portfolioUrl ? [{ title: "Portfolio", url: values.portfolioUrl }] : [],
       askingRateUsd: Number(values.askingRateUsd),
     });
+
+    let cleanupMessage = "";
+    if (savedProfile.avatarPath && savedProfile.avatarPath !== nextAvatarPath) {
+      const { error: removeError } = await supabase.storage
+        .from(CREATOR_AVATAR_BUCKET)
+        .remove([savedProfile.avatarPath]);
+      if (removeError) {
+        cleanupMessage = `Your profile was saved, but the previous picture could not be removed: ${removeError.message}`;
+      }
+    }
+
+    setSelectedAvatar(null);
+    setAvatarRemoved(false);
+
+    const { error: metadataError } = await supabase.auth.updateUser({
+      data: { bio: values.bio.trim(), location: values.location.trim() },
+    });
+
+    if (metadataError) {
+      setMessage(
+        `Your profile was saved, but your bio and location could not be saved: ${metadataError.message}`,
+      );
+      return;
+    }
+
     reset(values);
     setIsEditing(false);
-    setMessage("Creator profile saved successfully.");
+    setMessage(cleanupMessage || "Creator profile saved successfully.");
   });
 
   const values = watch();
@@ -204,6 +290,7 @@ function CreatorDashboard() {
     Number(values.askingRateUsd) > 0,
   ];
   const completion = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  const avatarImageUrl = avatarRemoved ? null : avatarPreview || savedProfile.avatarUrl;
 
   return (
     <DashboardShell
@@ -215,35 +302,11 @@ function CreatorDashboard() {
         { to: "/messages", label: "Messages" },
       ]}
     >
-      <Panel
-        title="Profile completion"
-        action={
-          completion < 100 && !isEditing ? (
-            <button type="button" className="btn btn-primary py-2" onClick={() => setIsEditing(true)}>
-              Complete Profile
-            </button>
-          ) : (
-            <span className="rounded-full bg-accent px-3 py-1 text-sm font-semibold text-accent-foreground">
-              {completion}%
-            </span>
-          )
-        }
-      >
-        <div
-          className="h-2.5 overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-label="Profile completion"
-          aria-valuenow={completion}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div className="h-full bg-primary transition-all" style={{ width: `${completion}%` }} />
-        </div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Add your bio, location, a social link, categories, metrics, portfolio and rate to reach
-          100%.
-        </p>
-      </Panel>
+      <ProfileCompletion
+        completion={completion}
+        isEditing={isEditing}
+        onCompleteProfile={startEditing}
+      />
 
       {message && (
         <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
@@ -255,15 +318,23 @@ function CreatorDashboard() {
         <Panel
           title="Creator profile"
           action={
-            <button type="button" className="btn btn-outline py-2" onClick={() => setIsEditing(true)}>
+            <button type="button" className="btn btn-outline py-2" onClick={startEditing}>
               Edit Profile
             </button>
           }
         >
           <div className="flex flex-col gap-5 border-b pb-5 sm:flex-row sm:items-center">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent text-xl font-bold text-accent-foreground">
-              {savedProfile.displayName.trim().charAt(0).toUpperCase() || "C"}
-            </div>
+            {savedProfile.avatarUrl ? (
+              <img
+                src={savedProfile.avatarUrl}
+                alt=""
+                className="h-14 w-14 shrink-0 rounded-2xl object-cover"
+              />
+            ) : (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent text-xl font-bold text-accent-foreground">
+                {savedProfile.displayName.trim().charAt(0).toUpperCase() || "C"}
+              </div>
+            )}
             <div className="min-w-0">
               <h3 className="text-xl font-semibold">{savedProfile.displayName || "Creator name not set"}</h3>
               <p className="mt-1 text-sm text-muted-foreground">{savedProfile.location || "Location not added"}</p>
@@ -312,7 +383,7 @@ function CreatorDashboard() {
             <h3 className="text-sm font-semibold">Audience & rates</h3>
             <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
-                ["Followers", Number(savedProfile.metrics.followers).toLocaleString()],
+                ["Total Followers", Number(savedProfile.metrics.followers).toLocaleString()],
                 ["Avg. views", Number(savedProfile.metrics.avgViews).toLocaleString()],
                 ["Engagement", `${savedProfile.metrics.engagementRate}%`],
                 ["Rate per post", `$${Number(savedProfile.askingRateUsd).toLocaleString()}`],
@@ -342,6 +413,64 @@ function CreatorDashboard() {
         </Panel>
       ) : (
       <form className="space-y-6" onSubmit={onSubmit} noValidate>
+        <Panel title="Profile picture">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            {avatarImageUrl ? (
+              <img src={avatarImageUrl} alt="" className="h-20 w-20 shrink-0 rounded-2xl object-cover" />
+            ) : (
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-accent text-2xl font-bold text-accent-foreground">
+                {savedProfile.displayName.trim().charAt(0).toUpperCase() || "C"}
+              </div>
+            )}
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-3">
+                <input
+                  id="avatarUpload"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="peer sr-only"
+                  aria-describedby="avatarHelp"
+                  onChange={(event) => {
+                    const input = event.currentTarget;
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    input.value = "";
+                    const error = getCreatorAvatarError(file);
+                    if (error) {
+                      setMessage(error);
+                      return;
+                    }
+                    setMessage("");
+                    setSelectedAvatar(file);
+                    setAvatarRemoved(false);
+                  }}
+                />
+                <label
+                  htmlFor="avatarUpload"
+                  className="btn btn-outline cursor-pointer py-2 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
+                >
+                  {selectedAvatar ? "Replace picture" : "Upload picture"}
+                </label>
+                {(selectedAvatar || savedProfile.avatarPath) && (
+                  <button
+                    type="button"
+                    className="btn btn-outline py-2"
+                    onClick={() => {
+                      setSelectedAvatar(null);
+                      setAvatarRemoved(true);
+                    }}
+                  >
+                    Remove picture
+                  </button>
+                )}
+              </div>
+              <p id="avatarHelp" className="text-sm text-muted-foreground">
+                JPG, PNG, or WebP. Maximum file size 5 MB.
+              </p>
+            </div>
+          </div>
+        </Panel>
+
         <Panel title="About you">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
@@ -369,7 +498,37 @@ function CreatorDashboard() {
                 {...register("location")}
               />
             </Field>
+            <Field label="Gender (optional)" htmlFor="gender">
+              <select id="gender" className="field-input" {...register("gender")}>
+                <option value="">Select an option</option>
+                <option value="woman">Woman</option>
+                <option value="man">Man</option>
+                <option value="non_binary">Non-binary</option>
+                <option value="genderqueer">Genderqueer</option>
+                <option value="another_identity">Another gender identity</option>
+                <option value="prefer_not_to_say">Prefer not to say</option>
+              </select>
+            </Field>
+            <Field
+              label="Age (optional)"
+              htmlFor="age"
+              {...(errors.age?.message ? { error: errors.age.message } : {})}
+            >
+              <input
+                id="age"
+                type="number"
+                min="13"
+                max="120"
+                step="1"
+                className="field-input"
+                aria-describedby="privateDetailsHelp"
+                {...register("age")}
+              />
+            </Field>
           </div>
+          <p id="privateDetailsHelp" className="mt-2 text-xs text-muted-foreground">
+            Gender and age are private and visible only to you.
+          </p>
           <div className="mt-4">
             <Field
               label="Bio"
@@ -444,7 +603,7 @@ function CreatorDashboard() {
           </fieldset>
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <Field
-              label="Followers"
+              label="Total Followers"
               htmlFor="followers"
               {...(errors.followers?.message ? { error: errors.followers.message } : {})}
             >
@@ -527,6 +686,8 @@ function CreatorDashboard() {
             disabled={isSubmitting}
             onClick={() => {
               reset(getProfileFormValues(savedProfile));
+              setSelectedAvatar(null);
+              setAvatarRemoved(false);
               setIsEditing(false);
               setMessage("");
             }}
@@ -545,6 +706,8 @@ function getProfileFormValues(profile: ReturnType<typeof Route.useLoaderData>): 
     displayName: profile.displayName,
     bio: profile.bio,
     location: profile.location,
+    gender: profile.gender,
+    age: profile.age,
     tiktok: profile.socials.tiktok,
     instagram: profile.socials.instagram,
     youtube: profile.socials.youtube,

@@ -30,6 +30,8 @@ describe("creator profile validation", () => {
     displayName: "Creator",
     bio: "Food and travel creator.",
     location: "London, UK",
+    gender: "",
+    age: "",
     tiktok: "",
     instagram: "",
     youtube: "",

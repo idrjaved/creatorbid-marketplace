@@ -48,6 +48,16 @@ The application-tracking migration expects the existing `public.bids`, `public.c
 
 This migration does not create or alter application records and is not applied automatically by the app.
 
+### Enable creator profile pictures and private details
+
+Apply [`20261027230000_creator_profile_enhancements.sql`](./supabase/migrations/20261027230000_creator_profile_enhancements.sql)
+once in the Supabase Dashboard SQL Editor for the project used by the app. It adds the avatar path
+to `creator_profiles`, creates the owner-only `creator_private_profiles` table for optional gender
+and age, and configures the public `creator-avatars` bucket. Avatar uploads and removals are limited
+to the authenticated creator's own user-ID folder; avatar images themselves are publicly readable
+so they can be displayed in profiles. Gender and age are not stored in the publicly readable profile
+table and are accessible only to their owner.
+
 ### Enable campaign publisher names
 
 Campaign creation stores the authenticated brand user ID in `campaigns.brand_id`, and the brand profile upsert stores that same ID in `brand_profiles.id`. Profile names use the `company_name` column. The app reads this association from the authenticated-only `campaign_brand_names` view.
