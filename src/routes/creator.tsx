@@ -105,7 +105,9 @@ export const Route = createFileRoute("/creator")({
       avatarUrl: data?.avatar_path
         ? supabase.storage.from(CREATOR_AVATAR_BUCKET).getPublicUrl(data.avatar_path).data.publicUrl
         : null,
-      bio: typeof user.user_metadata?.["bio"] === "string" ? user.user_metadata["bio"] : "",
+      bio:
+        data?.bio ||
+        (typeof user.user_metadata?.["bio"] === "string" ? user.user_metadata["bio"] : ""),
       city: locationCity,
       country: locationCountry,
       location: formatCreatorLocation(locationCity, locationCountry) || legacyLocation,

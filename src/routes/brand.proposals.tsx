@@ -1,24 +1,26 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import {
+  BRAND_DASHBOARD_ITEMS,
+  DashboardShell,
+  Panel,
+} from "@/components/dashboard/DashboardShell";
 import {
   APPLICATION_STATUS_FILTERS,
   filterApplications,
   filterCampaignsById,
   filterCampaignsByApplicationStatus,
+  filterCampaignsWithApplications,
   getApplicationStatus,
-  getCreatorProfileUrl,
   type ApplicationStatusFilter,
 } from "@/lib/application-tracking";
 import { supabase } from "@/lib/supabase";
 import { canMessageApplication } from "@/lib/messaging";
-import { FeaturedVideoCard } from "@/components/dashboard/FeaturedVideoCard";
 import {
   formatCreatorLocation,
   normalizeCountry,
   parseLegacyLocation,
 } from "@/lib/country-options";
-import { parseFeaturedVideoUrl } from "@/lib/featured-videos";
 import { normalizeNiche } from "@/lib/types";
 
 type Bid = {
@@ -31,16 +33,12 @@ type Bid = {
   created_at: string;
   creator_profile?: {
     display_name: string | null;
-    tiktok: string | null;
-    instagram: string | null;
-    youtube: string | null;
     niche: string | null;
     followers: number | null;
     location_city: string | null;
     location_country: string | null;
     location_legacy: string | null;
     other_niche: string | null;
-    featured_videos: string[] | null;
   } | null;
 };
 
@@ -55,16 +53,6 @@ function getCreatorLocation(profile: NonNullable<Bid["creator_profile"]>): strin
   const city = profile.location_city ?? parsed.city;
   const country = normalizeCountry(profile.location_country ?? parsed.country) || "";
   return formatCreatorLocation(city, country) || profile.location_legacy || "";
-}
-
-function getCreatorFeaturedVideos(profile: NonNullable<Bid["creator_profile"]>): string[] {
-  return (profile.featured_videos ?? [])
-    .filter((url): url is string => typeof url === "string")
-    .flatMap((url) => {
-      const video = parseFeaturedVideoUrl(url);
-      return video ? [video.url] : [];
-    })
-    .slice(0, 3);
 }
 
 function getCreatorCategories(profile: NonNullable<Bid["creator_profile"]>): string[] {
@@ -164,8 +152,6 @@ function Proposals() {
       return;
     }
 
-    setCampaigns(visibleCampaigns);
-
     const { data: bidData, error: bidError } = await supabase
       .from("bids")
       .select("id, campaign_id, creator_id, price_usd, pitch, status, created_at")
@@ -184,7 +170,7 @@ function Proposals() {
       ? await supabase
           .from("creator_profiles")
           .select(
-            "id, display_name, tiktok, instagram, youtube, niche, followers, location_city, location_country, location_legacy, other_niche, featured_videos",
+            "id, display_name, niche, followers, location_city, location_country, location_legacy, other_niche",
           )
           .in("id", creatorIds)
       : { data: [], error: null };
@@ -197,12 +183,12 @@ function Proposals() {
 
     const profileMap = new Map((creatorProfiles ?? []).map((profile) => [profile.id, profile]));
 
-    setBids(
-      (bidData ?? []).map((bid) => ({
+    const proposals = (bidData ?? []).map((bid) => ({
         ...bid,
         creator_profile: profileMap.get(bid.creator_id) ?? null,
-      })) as Bid[],
-    );
+      })) as Bid[];
+    setCampaigns(filterCampaignsWithApplications(visibleCampaigns, proposals));
+    setBids(proposals);
     setLoading(false);
   }
 
@@ -239,11 +225,7 @@ function Proposals() {
   return (
     <DashboardShell
       title="Proposals"
-      items={[
-        { to: "/brand", label: "Overview" },
-        { to: "/brand/proposals", label: "Proposals" },
-        { to: "/messages", label: "Messages" },
-      ]}
+      items={BRAND_DASHBOARD_ITEMS}
     >
       {campaignId && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -275,8 +257,8 @@ function Proposals() {
         <Panel title="Proposals">
           <p>
             {campaignId
-              ? "This campaign isn't available."
-              : "You haven't created any campaigns yet."}
+              ? "No proposals are available for this campaign."
+              : "Campaigns appear here after a creator submits a proposal."}
           </p>
         </Panel>
       ) : (
@@ -303,9 +285,7 @@ function Proposals() {
               </button>
             ))}
           </div>
-          {filteredCampaigns.length === 0 &&
-          statusFilter !== "all" &&
-          statusFilter !== "accepted" ? (
+          {filteredCampaigns.length === 0 && statusFilter !== "all" ? (
             <p className="text-sm text-muted-foreground">No {statusFilter} applications found.</p>
           ) : (
             filteredCampaigns.map((campaign) => {
@@ -337,15 +317,14 @@ function Proposals() {
                                 {bid.creator_profile?.display_name ||
                                   `Creator ${bid.creator_id.slice(0, 8)}`}
                               </p>
-                              {bid.creator_profile && getCreatorProfileUrl(bid.creator_profile) && (
-                                <a
+                              {bid.creator_profile && (
+                                <Link
                                   className="text-sm text-primary hover:underline"
-                                  href={getCreatorProfileUrl(bid.creator_profile)!}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                  to="/creators/$id"
+                                  params={{ id: bid.creator_id }}
                                 >
                                   Open creator profile
-                                </a>
+                                </Link>
                               )}
 
                               {bid.creator_profile && (
@@ -368,24 +347,6 @@ function Proposals() {
                                     </p>
                                   )}
 
-                                  {bid.creator_profile.tiktok && (
-                                    <p>TikTok: {bid.creator_profile.tiktok}</p>
-                                  )}
-
-                                  {bid.creator_profile.instagram && (
-                                    <p>Instagram: {bid.creator_profile.instagram}</p>
-                                  )}
-
-                                  {bid.creator_profile.youtube && (
-                                    <p>YouTube: {bid.creator_profile.youtube}</p>
-                                  )}
-                                  {getCreatorFeaturedVideos(bid.creator_profile).length > 0 && (
-                                    <div className="grid gap-3 pt-2 sm:grid-cols-2">
-                                      {getCreatorFeaturedVideos(bid.creator_profile).map((url) => (
-                                        <FeaturedVideoCard key={url} url={url} />
-                                      ))}
-                                    </div>
-                                  )}
                                 </div>
                               )}
                               <p className="text-xs text-muted-foreground">

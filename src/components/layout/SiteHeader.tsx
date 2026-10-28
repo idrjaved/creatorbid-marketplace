@@ -187,7 +187,13 @@ export function SiteHeader() {
                   )}
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent
+                side="bottom"
+                align="end"
+                sideOffset={10}
+                avoidCollisions
+                className="w-52"
+              >
                 {role === "creator" && (
                   <>
                     <DropdownMenuItem asChild>

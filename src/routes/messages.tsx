@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Paperclip } from "lucide-react";
-import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import {
+  BRAND_DASHBOARD_ITEMS,
+  DashboardShell,
+  Panel,
+} from "@/components/dashboard/DashboardShell";
 import { createAttachmentUrl, uploadMessageAttachment } from "@/lib/message-attachments";
 import {
   ATTACHMENT_ACCEPT,
@@ -429,14 +433,7 @@ function MessagesPage() {
     setSending(false);
   }
 
-  const navItems =
-    role === "brand"
-      ? [
-          { to: "/brand" as const, label: "Overview" },
-          { to: "/brand/proposals" as const, label: "Proposals" },
-          { to: "/messages" as const, label: "Messages" },
-        ]
-      : [];
+  const navItems = role === "brand" ? BRAND_DASHBOARD_ITEMS : [];
 
   return (
     <DashboardShell title="Messages" items={navItems} creatorNav={role === "creator"}>

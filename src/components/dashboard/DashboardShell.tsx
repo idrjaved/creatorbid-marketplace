@@ -15,6 +15,7 @@ type Item = {
     | "/creator"
     | "/creator/applications"
     | "/brand"
+    | "/brand/campaigns"
     | "/brand/proposals"
     | "/campaigns"
     | "/messages";
@@ -28,10 +29,18 @@ export const CREATOR_DASHBOARD_ITEMS: Item[] = [
   { to: "/messages", label: "Messages" },
 ];
 
+export const BRAND_DASHBOARD_ITEMS: Item[] = [
+  { to: "/brand", label: "Overview" },
+  { to: "/brand/campaigns", label: "Campaigns" },
+  { to: "/brand/proposals", label: "Proposals" },
+  { to: "/messages", label: "Messages" },
+];
+
 const itemIcons = {
   "/creator": UserRound,
   "/creator/applications": ClipboardList,
   "/brand": Building2,
+  "/brand/campaigns": ClipboardList,
   "/brand/proposals": ClipboardCheck,
   "/campaigns": Search,
   "/messages": MessageSquareText,
@@ -63,7 +72,7 @@ export function DashboardShell({
               <Link
                 key={i.to}
                 to={i.to}
-                activeOptions={{ exact: true }}
+                activeOptions={{ exact: i.to !== "/brand/campaigns" }}
                 className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium tracking-wide text-slate-700 transition-all duration-200 hover:bg-white/75 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#F1EEFF]"
                 activeProps={{
                   className:

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import { BRAND_DASHBOARD_ITEMS, DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { supabase } from "@/lib/supabase";
 import { withCampaignBrandId } from "@/lib/campaign-brands";
 import { NICHES, normalizeNiche, PLATFORMS } from "@/lib/types";
@@ -81,10 +81,7 @@ function NewCampaign() {
   return (
     <DashboardShell
       title="Create campaign"
-      items={[
-        { to: "/brand", label: "Overview" },
-        { to: "/brand/proposals", label: "Proposals" },
-      ]}
+      items={BRAND_DASHBOARD_ITEMS}
     >
       <Panel title="Campaign details">
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -137,19 +134,17 @@ function NewCampaign() {
             <label htmlFor="niche" className="mb-1 block text-sm font-medium">
               Niche
             </label>
-            <input
+            <select
               id="niche"
               name="niche"
-              list="campaign-niche-options"
               required
               className="field-input w-full"
               defaultValue="Lifestyle"
-            />
-            <datalist id="campaign-niche-options">
+            >
               {NICHES.map((niche) => (
-                <option key={niche} value={niche} />
+                <option key={niche} value={niche}>{niche}</option>
               ))}
-            </datalist>
+            </select>
           </div>
 
           <div>

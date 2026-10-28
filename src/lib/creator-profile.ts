@@ -37,6 +37,7 @@ export function getCreatorProfileUpdate(
   return {
     id,
     display_name: values.displayName.trim(),
+    bio: values.bio.trim(),
     tiktok: values.tiktok,
     instagram: values.instagram,
     youtube: values.youtube,
