@@ -54,7 +54,7 @@ async function searchCreators(search: CreatorDiscoverySearch) {
     else if (op.type === "eq") query = query.eq(op.column, op.value);
     else if (op.type === "ilike") query = query.ilike(op.column, op.value);
     else if (op.type === "notEmpty") query = query.not(op.column, "is", null).neq(op.column, "");
-    else query = query.or(op.expression);
+    else if (op.type === "or") query = query.or(op.expression);
   }
   const { from, to } = getCreatorDiscoveryRange(search.page);
   return query

@@ -18,12 +18,10 @@ import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as BrandIndexRouteImport } from './routes/brand.index'
 import { Route as BrandProposalsRouteImport } from './routes/brand.proposals'
-import { Route as BrandShortlistsRouteImport } from './routes/brand.shortlists'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
 import { Route as CampaignsIdRouteImport } from './routes/campaigns.$id'
 import { Route as CreatorApplicationsRouteImport } from './routes/creator_.applications'
 import { Route as CreatorsIdRouteImport } from './routes/creators.$id'
-import { Route as DiscoverIdRouteImport } from './routes/discover.$id'
 import { Route as SignupBrandRouteImport } from './routes/signup.brand'
 import { Route as SignupCreatorRouteImport } from './routes/signup.creator'
 import { Route as BrandCampaignsIndexRouteImport } from './routes/brand.campaigns.index'
@@ -76,11 +74,6 @@ const BrandProposalsRoute = BrandProposalsRouteImport.update({
   path: '/brand/proposals',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BrandShortlistsRoute = BrandShortlistsRouteImport.update({
-  id: '/brand/shortlists',
-  path: '/brand/shortlists',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const CampaignsIndexRoute = CampaignsIndexRouteImport.update({
   id: '/campaigns/',
   path: '/campaigns/',
@@ -100,11 +93,6 @@ const CreatorsIdRoute = CreatorsIdRouteImport.update({
   id: '/creators/$id',
   path: '/creators/$id',
   getParentRoute: () => rootRouteImport,
-} as any)
-const DiscoverIdRoute = DiscoverIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => DiscoverRoute,
 } as any)
 const SignupBrandRoute = SignupBrandRouteImport.update({
   id: '/signup/brand',
@@ -140,17 +128,15 @@ const CampaignsIdBidRoute = CampaignsIdBidRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/creator': typeof CreatorRoute
-  '/discover': typeof DiscoverRouteWithChildren
+  '/discover': typeof DiscoverRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/brand/proposals': typeof BrandProposalsRoute
-  '/brand/shortlists': typeof BrandShortlistsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator/applications': typeof CreatorApplicationsRoute
   '/creators/$id': typeof CreatorsIdRoute
-  '/discover/$id': typeof DiscoverIdRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand/': typeof BrandIndexRoute
@@ -163,17 +149,15 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/creator': typeof CreatorRoute
-  '/discover': typeof DiscoverRouteWithChildren
+  '/discover': typeof DiscoverRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/brand/proposals': typeof BrandProposalsRoute
-  '/brand/shortlists': typeof BrandShortlistsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator/applications': typeof CreatorApplicationsRoute
   '/creators/$id': typeof CreatorsIdRoute
-  '/discover/$id': typeof DiscoverIdRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand': typeof BrandIndexRoute
@@ -187,17 +171,15 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/creator': typeof CreatorRoute
-  '/discover': typeof DiscoverRouteWithChildren
+  '/discover': typeof DiscoverRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/brand/proposals': typeof BrandProposalsRoute
-  '/brand/shortlists': typeof BrandShortlistsRoute
   '/campaigns/$id': typeof CampaignsIdRoute
   '/creator_/applications': typeof CreatorApplicationsRoute
   '/creators/$id': typeof CreatorsIdRoute
-  '/discover/$id': typeof DiscoverIdRoute
   '/signup/brand': typeof SignupBrandRoute
   '/signup/creator': typeof SignupCreatorRoute
   '/brand/': typeof BrandIndexRoute
@@ -218,11 +200,9 @@ export interface FileRouteTypes {
     | '/messages'
     | '/reset-password'
     | '/brand/proposals'
-    | '/brand/shortlists'
     | '/campaigns/$id'
     | '/creator/applications'
     | '/creators/$id'
-    | '/discover/$id'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand/'
@@ -241,11 +221,9 @@ export interface FileRouteTypes {
     | '/messages'
     | '/reset-password'
     | '/brand/proposals'
-    | '/brand/shortlists'
     | '/campaigns/$id'
     | '/creator/applications'
     | '/creators/$id'
-    | '/discover/$id'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand'
@@ -264,11 +242,9 @@ export interface FileRouteTypes {
     | '/messages'
     | '/reset-password'
     | '/brand/proposals'
-    | '/brand/shortlists'
     | '/campaigns/$id'
     | '/creator_/applications'
     | '/creators/$id'
-    | '/discover/$id'
     | '/signup/brand'
     | '/signup/creator'
     | '/brand/'
@@ -282,13 +258,12 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CreatorRoute: typeof CreatorRoute
-  DiscoverRoute: typeof DiscoverRouteWithChildren
+  DiscoverRoute: typeof DiscoverRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
   MessagesRoute: typeof MessagesRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   BrandProposalsRoute: typeof BrandProposalsRoute
-  BrandShortlistsRoute: typeof BrandShortlistsRoute
   CampaignsIdRoute: typeof CampaignsIdRoute
   CreatorApplicationsRoute: typeof CreatorApplicationsRoute
   CreatorsIdRoute: typeof CreatorsIdRoute
@@ -367,13 +342,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BrandProposalsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/brand/shortlists': {
-      id: '/brand/shortlists'
-      path: '/brand/shortlists'
-      fullPath: '/brand/shortlists'
-      preLoaderRoute: typeof BrandShortlistsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/campaigns/': {
       id: '/campaigns/'
       path: '/campaigns'
@@ -401,13 +369,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/creators/$id'
       preLoaderRoute: typeof CreatorsIdRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/discover/$id': {
-      id: '/discover/$id'
-      path: '/$id'
-      fullPath: '/discover/$id'
-      preLoaderRoute: typeof DiscoverIdRouteImport
-      parentRoute: typeof DiscoverRoute
     }
     '/signup/brand': {
       id: '/signup/brand'
@@ -454,28 +415,15 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface DiscoverRouteChildren {
-  DiscoverIdRoute: typeof DiscoverIdRoute
-}
-
-const DiscoverRouteChildren: DiscoverRouteChildren = {
-  DiscoverIdRoute: DiscoverIdRoute,
-}
-
-const DiscoverRouteWithChildren = DiscoverRoute._addFileChildren(
-  DiscoverRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CreatorRoute: CreatorRoute,
-  DiscoverRoute: DiscoverRouteWithChildren,
+  DiscoverRoute: DiscoverRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
   MessagesRoute: MessagesRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   BrandProposalsRoute: BrandProposalsRoute,
-  BrandShortlistsRoute: BrandShortlistsRoute,
   CampaignsIdRoute: CampaignsIdRoute,
   CreatorApplicationsRoute: CreatorApplicationsRoute,
   CreatorsIdRoute: CreatorsIdRoute,

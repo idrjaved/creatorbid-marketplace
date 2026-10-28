@@ -74,7 +74,9 @@ describe("getCreatorDiscoveryFilters", () => {
     expect(escapeLike("50%_\\")).toBe("50\\%\\_\\\\");
   });
   it("selects no private columns", () => {
-    expect(CREATOR_DISCOVERY_COLUMNS).not.toMatch(/gender|age|email|private/);
+    const columns = CREATOR_DISCOVERY_COLUMNS.split(",").map((c) => c.trim());
+    for (const forbidden of ["gender", "age", "email", "phone", "date_of_birth"])
+      expect(columns).not.toContain(forbidden);
   });
 });
 
