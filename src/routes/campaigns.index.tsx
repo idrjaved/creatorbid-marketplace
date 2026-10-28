@@ -21,10 +21,14 @@ type Campaign = CampaignRecord & { brandName: string };
 
 export const Route = createFileRoute("/campaigns/")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search["q"] === "string" ? { q: search["q"] } : {}),
+  }),
   component: CampaignMarketplace,
 });
 
 function CampaignMarketplace() {
+  const { q } = Route.useSearch();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [savedCampaigns, setSavedCampaigns] = useState<Campaign[]>([]);
   const [savedCampaignIds, setSavedCampaignIds] = useState<Set<string>>(new Set());
@@ -34,7 +38,7 @@ function CampaignMarketplace() {
   const [message, setMessage] = useState("");
   const [publisherMessage, setPublisherMessage] = useState("");
   const [savedCampaignMessage, setSavedCampaignMessage] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(q ?? "");
   const [platform, setPlatform] = useState("");
   const [niche, setNiche] = useState("");
   const [minBudget, setMinBudget] = useState("");
@@ -56,6 +60,10 @@ function CampaignMarketplace() {
     new Set(campaigns.flatMap((campaign) => (campaign.niche ? [campaign.niche] : []))),
   ).sort();
   const hasFilters = Boolean(query || platform || niche || minBudget || maxBudget);
+
+  useEffect(() => {
+    setQuery(q ?? "");
+  }, [q]);
 
   function resetFilters() {
     setQuery("");

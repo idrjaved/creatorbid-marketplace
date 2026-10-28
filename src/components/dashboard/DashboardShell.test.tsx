@@ -30,7 +30,7 @@ describe("DashboardShell navigation", () => {
     const navigation = screen.getByRole("navigation", { name: "Dashboard navigation" });
     const profileLink = screen.getByRole("link", { name: "Profile" });
 
-    expect(navigation).toHaveClass("bg-slate-950");
+    expect(navigation).toHaveClass("bg-[#F1EEFF]");
     expect(profileLink).toHaveAttribute("href", "/creator");
     expect(profileLink).toHaveClass("focus-visible:ring-2");
     expect(navigation.querySelector("svg")).toHaveAttribute("aria-hidden", "true");

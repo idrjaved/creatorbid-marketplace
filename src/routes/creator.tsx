@@ -1,9 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import { CreatorProfileOverview } from "@/components/dashboard/CreatorProfileOverview";
 import { ProfileCompletion } from "@/components/dashboard/ProfileCompletion";
 import { Field } from "@/components/forms/Field";
 import {
@@ -17,10 +18,12 @@ import { supabase } from "@/lib/supabase";
 import { creatorProfileSchema } from "@/lib/schemas";
 import { NICHES } from "@/lib/types";
 import type { Niche } from "@/lib/types";
-import { safeExternalUrl } from "@/lib/utils";
 
 export const Route = createFileRoute("/creator")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(search["edit"] === true || search["edit"] === "true" ? { edit: true } : {}),
+  }),
   loader: async () => {
     const {
       data: { user },
@@ -58,6 +61,13 @@ export const Route = createFileRoute("/creator")({
 
     if (privateProfileError) throw privateProfileError;
 
+    const { data: applications, error: applicationsError } = await supabase
+      .from("bids")
+      .select("status")
+      .eq("creator_id", user.id);
+
+    if (applicationsError) throw applicationsError;
+
     const niches = (data?.niche ?? "")
       .split(",")
       .map((niche: string) => niche.trim())
@@ -88,6 +98,10 @@ export const Route = createFileRoute("/creator")({
       },
       portfolio: data?.portfolio_url ? [{ title: "Portfolio", url: data.portfolio_url }] : [],
       askingRateUsd: Number(data?.asking_rate_usd ?? 0),
+      applicationCounts: {
+        pending: (applications ?? []).filter(({ status }) => status === "pending").length,
+        accepted: (applications ?? []).filter(({ status }) => status === "accepted").length,
+      },
     };
   },
   head: () => ({
@@ -117,8 +131,10 @@ type Input = z.input<typeof creatorProfileSchema>;
 
 function CreatorDashboard() {
   const profile = Route.useLoaderData();
+  const { edit: editingFromUrl } = Route.useSearch();
+  const navigate = useNavigate();
   const [savedProfile, setSavedProfile] = useState(profile);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(Boolean(editingFromUrl));
   const [message, setMessage] = useState("");
   const [selectedAvatar, setSelectedAvatar] = useState<File | null>(null);
   const [avatarRemoved, setAvatarRemoved] = useState(false);
@@ -146,11 +162,23 @@ function CreatorDashboard() {
     return () => URL.revokeObjectURL(previewUrl);
   }, [selectedAvatar]);
 
+  useEffect(() => {
+    if (editingFromUrl) {
+      setSelectedAvatar(null);
+      setAvatarRemoved(false);
+      setMessage("");
+      setIsEditing(true);
+    } else {
+      setIsEditing(false);
+    }
+  }, [editingFromUrl]);
+
   function startEditing() {
     setSelectedAvatar(null);
     setAvatarRemoved(false);
     setMessage("");
     setIsEditing(true);
+    void navigate({ to: "/creator", search: { edit: true }, replace: true });
   }
 
   const onSubmit = handleSubmit(async (values) => {
@@ -275,6 +303,7 @@ function CreatorDashboard() {
 
     reset(values);
     setIsEditing(false);
+    void navigate({ to: "/creator", search: { edit: false }, replace: true });
     setMessage(cleanupMessage || "Creator profile saved successfully.");
   });
 
@@ -302,12 +331,6 @@ function CreatorDashboard() {
         { to: "/messages", label: "Messages" },
       ]}
     >
-      <ProfileCompletion
-        completion={completion}
-        isEditing={isEditing}
-        onCompleteProfile={startEditing}
-      />
-
       {message && (
         <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
           {message}
@@ -315,104 +338,25 @@ function CreatorDashboard() {
       )}
 
       {!isEditing ? (
-        <Panel
-          title="Creator profile"
-          action={
-            <button type="button" className="btn btn-outline py-2" onClick={startEditing}>
-              Edit Profile
-            </button>
-          }
-        >
-          <div className="flex flex-col gap-5 border-b pb-5 sm:flex-row sm:items-center">
-            {savedProfile.avatarUrl ? (
-              <img
-                src={savedProfile.avatarUrl}
-                alt=""
-                className="h-14 w-14 shrink-0 rounded-2xl object-cover"
-              />
-            ) : (
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent text-xl font-bold text-accent-foreground">
-                {savedProfile.displayName.trim().charAt(0).toUpperCase() || "C"}
-              </div>
-            )}
-            <div className="min-w-0">
-              <h3 className="text-xl font-semibold">{savedProfile.displayName || "Creator name not set"}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">{savedProfile.location || "Location not added"}</p>
-            </div>
-          </div>
-          <div className="grid gap-6 py-6 md:grid-cols-2">
-            <section>
-              <h3 className="text-sm font-semibold">About</h3>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                {savedProfile.bio || "Add a short bio to introduce yourself to brands."}
-              </p>
-            </section>
-            <section>
-              <h3 className="text-sm font-semibold">Social profiles</h3>
-              <div className="mt-2 space-y-2 text-sm">
-                {([
-                  ["TikTok", savedProfile.socials.tiktok],
-                  ["Instagram", savedProfile.socials.instagram],
-                  ["YouTube", savedProfile.socials.youtube],
-                ] as const).map(([label, url]) => (
-                  <p key={label}>
-                    <span className="text-muted-foreground">{label}: </span>
-                    {safeExternalUrl(url) ? (
-                      <a href={safeExternalUrl(url)} target="_blank" rel="noreferrer" className="break-all font-medium text-primary hover:underline">
-                        {url}
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">Not added</span>
-                    )}
-                  </p>
-                ))}
-              </div>
-            </section>
-          </div>
-          <section className="border-t py-5">
-            <h3 className="text-sm font-semibold">Content categories</h3>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {savedProfile.niches.length > 0 ? savedProfile.niches.map((niche: Niche) => (
-                <span key={niche} className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">
-                  {niche}
-                </span>
-              )) : <span className="text-sm text-muted-foreground">No categories added</span>}
-            </div>
-          </section>
-          <section className="border-t pt-5">
-            <h3 className="text-sm font-semibold">Audience & rates</h3>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ["Total Followers", Number(savedProfile.metrics.followers).toLocaleString()],
-                ["Avg. views", Number(savedProfile.metrics.avgViews).toLocaleString()],
-                ["Engagement", `${savedProfile.metrics.engagementRate}%`],
-                ["Rate per post", `$${Number(savedProfile.askingRateUsd).toLocaleString()}`],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl bg-secondary/70 p-3">
-                  <p className="text-xs text-muted-foreground">{label}</p>
-                  <p className="mt-1 font-semibold">{value}</p>
-                </div>
-              ))}
-            </div>
-            <div className="mt-5">
-              <h4 className="text-sm font-semibold">Portfolio</h4>
-              {safeExternalUrl(savedProfile.portfolio[0]?.url) ? (
-                <a
-                  href={safeExternalUrl(savedProfile.portfolio[0]?.url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-block break-all text-sm text-primary hover:underline"
-                >
-                  {savedProfile.portfolio[0]?.title || savedProfile.portfolio[0]?.url}
-                </a>
-              ) : (
-                <p className="mt-1 text-sm text-muted-foreground">No portfolio link added</p>
-              )}
-            </div>
-          </section>
-        </Panel>
+        <>
+          <CreatorProfileOverview
+            profile={savedProfile}
+            pendingApplications={savedProfile.applicationCounts.pending}
+            acceptedApplications={savedProfile.applicationCounts.accepted}
+          />
+          <ProfileCompletion
+            completion={completion}
+            isEditing={isEditing}
+            onCompleteProfile={startEditing}
+          />
+        </>
       ) : (
       <form className="space-y-6" onSubmit={onSubmit} noValidate>
+        <ProfileCompletion
+          completion={completion}
+          isEditing={isEditing}
+          onCompleteProfile={startEditing}
+        />
         <Panel title="Profile picture">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
             {avatarImageUrl ? (
@@ -689,6 +633,7 @@ function CreatorDashboard() {
               setSelectedAvatar(null);
               setAvatarRemoved(false);
               setIsEditing(false);
+              void navigate({ to: "/creator", search: { edit: false }, replace: true });
               setMessage("");
             }}
           >
