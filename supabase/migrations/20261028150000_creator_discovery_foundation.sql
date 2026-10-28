@@ -1,8 +1,8 @@
--- Creator Discovery, Phase 1 foundation. Additive only: it does not alter any existing table.
+-- Creator Discovery, Phase 1 foundation. Safe to re-run: every statement is idempotent. Additive only: it does not alter any existing table.
 -- Apply manually in the Supabase SQL Editor (see README). Brands reach discovery data only through
 -- the security-definer RPCs below; the discovery tables have no direct grants for API roles.
 
-create table public.discovery_data_sources (
+create table if not exists public.discovery_data_sources (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
   kind text not null check (kind in ('demo', 'registered', 'csv_import', 'licensed_api', 'manual')),
@@ -11,7 +11,7 @@ create table public.discovery_data_sources (
   created_at timestamptz not null default now()
 );
 
-create table public.discovery_creators (
+create table if not exists public.discovery_creators (
   id uuid primary key default gen_random_uuid(),
   display_name text not null check (length(btrim(display_name)) between 1 and 120),
   bio text check (bio is null or length(bio) <= 1000),
@@ -30,7 +30,7 @@ create table public.discovery_creators (
   updated_at timestamptz not null default now()
 );
 
-create table public.discovery_creator_accounts (
+create table if not exists public.discovery_creator_accounts (
   id uuid primary key default gen_random_uuid(),
   creator_id uuid not null references public.discovery_creators (id) on delete cascade,
   platform text not null check (platform in ('Instagram', 'TikTok', 'YouTube', 'Facebook', 'Telegram', 'X (Twitter)', 'Snapchat')),
@@ -47,7 +47,7 @@ create table public.discovery_creator_accounts (
   unique (platform, username_normalized)
 );
 
-create table public.discovery_metric_snapshots (
+create table if not exists public.discovery_metric_snapshots (
   id uuid primary key default gen_random_uuid(),
   account_id uuid not null references public.discovery_creator_accounts (id) on delete cascade,
   captured_at timestamptz not null default now(),
@@ -58,15 +58,15 @@ create table public.discovery_metric_snapshots (
   data_source_id uuid references public.discovery_data_sources (id)
 );
 
-create table public.brand_shortlists (
+create table if not exists public.brand_shortlists (
   id uuid primary key default gen_random_uuid(),
   brand_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   name text not null check (length(btrim(name)) between 1 and 80),
   created_at timestamptz not null default now()
 );
-create unique index brand_shortlists_brand_name_idx on public.brand_shortlists (brand_id, lower(btrim(name)));
+create unique index if not exists brand_shortlists_brand_name_idx on public.brand_shortlists (brand_id, lower(btrim(name)));
 
-create table public.brand_shortlist_items (
+create table if not exists public.brand_shortlist_items (
   shortlist_id uuid not null references public.brand_shortlists (id) on delete cascade,
   creator_id uuid not null references public.discovery_creators (id) on delete cascade,
   added_at timestamptz not null default now(),
@@ -75,19 +75,19 @@ create table public.brand_shortlist_items (
 
 create extension if not exists pg_trgm with schema extensions;
 
-create index discovery_creators_listing_idx on public.discovery_creators (country_code, id)
+create index if not exists discovery_creators_listing_idx on public.discovery_creators (country_code, id)
   where is_listed and removed_at is null and merged_into_id is null;
-create index discovery_creators_niches_idx on public.discovery_creators using gin (niches);
-create index discovery_creators_name_trgm_idx on public.discovery_creators
+create index if not exists discovery_creators_niches_idx on public.discovery_creators using gin (niches);
+create index if not exists discovery_creators_name_trgm_idx on public.discovery_creators
   using gin (display_name extensions.gin_trgm_ops);
-create index discovery_accounts_platform_followers_idx
+create index if not exists discovery_accounts_platform_followers_idx
   on public.discovery_creator_accounts (platform, followers desc);
-create index discovery_accounts_creator_idx on public.discovery_creator_accounts (creator_id);
-create index discovery_accounts_username_trgm_idx on public.discovery_creator_accounts
+create index if not exists discovery_accounts_creator_idx on public.discovery_creator_accounts (creator_id);
+create index if not exists discovery_accounts_username_trgm_idx on public.discovery_creator_accounts
   using gin (username_normalized extensions.gin_trgm_ops);
-create index discovery_snapshots_account_idx
+create index if not exists discovery_snapshots_account_idx
   on public.discovery_metric_snapshots (account_id, captured_at desc);
-create index brand_shortlist_items_creator_idx on public.brand_shortlist_items (creator_id);
+create index if not exists brand_shortlist_items_creator_idx on public.brand_shortlist_items (creator_id);
 
 alter table public.discovery_data_sources enable row level security;
 alter table public.discovery_creators enable row level security;
@@ -133,6 +133,7 @@ $$;
 revoke all on function public.is_listed_discovery_creator(uuid) from public, anon;
 grant execute on function public.is_listed_discovery_creator(uuid) to authenticated;
 
+drop policy if exists "Brands manage their own shortlists" on public.brand_shortlists;
 create policy "Brands manage their own shortlists"
   on public.brand_shortlists
   for all
@@ -140,6 +141,7 @@ create policy "Brands manage their own shortlists"
   using (brand_id = (select auth.uid()) and public.is_brand_user())
   with check (brand_id = (select auth.uid()) and public.is_brand_user());
 
+drop policy if exists "Brands manage items in their own shortlists" on public.brand_shortlist_items;
 create policy "Brands manage items in their own shortlists"
   on public.brand_shortlist_items
   for all

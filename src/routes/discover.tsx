@@ -10,12 +10,14 @@ import { MetricsProvenance, ProfileKindBadge } from "@/components/discovery/Prof
 import { ShortlistPicker } from "@/components/discovery/ShortlistPicker";
 import { COUNTRIES } from "@/lib/country-options";
 import {
+  DISCOVERY_NOT_INSTALLED_MESSAGE,
   DISCOVERY_PLATFORMS,
   countryNameFor,
   formatCompactNumber,
   formatEngagement,
   getDiscoveryRpcParams,
   getTotalPages,
+  isDiscoveryNotInstalled,
   parseDiscoverySearch,
 } from "@/lib/discovery";
 import type { DiscoveryResult } from "@/lib/discovery";
@@ -60,8 +62,8 @@ function DiscoverCreators() {
         if (!active) return;
         if (rpcError) {
           setError(
-            rpcError.code === "42883" || rpcError.code === "PGRST202"
-              ? "Creator discovery is not enabled in this environment yet."
+            isDiscoveryNotInstalled(rpcError)
+              ? DISCOVERY_NOT_INSTALLED_MESSAGE
               : "Could not load creators. Please try again.",
           );
           setResults([]);

@@ -5,6 +5,7 @@ import {
   DashboardShell,
   Panel,
 } from "@/components/dashboard/DashboardShell";
+import { DISCOVERY_NOT_INSTALLED_MESSAGE, isDiscoveryNotInstalled } from "@/lib/discovery";
 import { supabase } from "@/lib/supabase";
 
 type Item = { creator_id: string; name: string | null; is_demo: boolean };
@@ -40,7 +41,11 @@ function Shortlists() {
       .select("id, name, brand_shortlist_items(creator_id)")
       .order("created_at", { ascending: false });
     if (error) {
-      setMessage("Could not load shortlists.");
+      setMessage(
+        isDiscoveryNotInstalled(error)
+          ? DISCOVERY_NOT_INSTALLED_MESSAGE
+          : "Could not load shortlists. Please try again.",
+      );
       setLoading(false);
       return;
     }

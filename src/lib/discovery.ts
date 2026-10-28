@@ -164,3 +164,11 @@ export function getProfileKind(creator: {
     return { label: "Registered on CreatorBid", tone: "registered" };
   return { label: "Discovered profile (not on CreatorBid)", tone: "discovered" };
 }
+
+/** PostgREST/Postgres codes meaning the discovery database objects are not installed yet. */
+export function isDiscoveryNotInstalled(error: { code?: string | undefined } | null): boolean {
+  return ["PGRST202", "PGRST205", "42883", "42P01"].includes(error?.code ?? "");
+}
+
+export const DISCOVERY_NOT_INSTALLED_MESSAGE =
+  "Creator discovery is not enabled in this environment yet. An administrator needs to apply the Creator Discovery database migration to this project's Supabase database.";

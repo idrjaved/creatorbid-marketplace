@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DISCOVERY_NOT_INSTALLED_MESSAGE, isDiscoveryNotInstalled } from "@/lib/discovery";
 import { supabase } from "@/lib/supabase";
 
 type Shortlist = { id: string; name: string };
@@ -16,8 +17,16 @@ export function ShortlistPicker({ creatorId }: { creatorId: string }) {
       .from("brand_shortlists")
       .select("id, name")
       .order("created_at", { ascending: false })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!active) return;
+        if (error) {
+          setMessage(
+            isDiscoveryNotInstalled(error)
+              ? DISCOVERY_NOT_INSTALLED_MESSAGE
+              : "Could not load your shortlists.",
+          );
+          return;
+        }
         const rows = (data ?? []) as Shortlist[];
         setShortlists(rows);
         setSelected((current) => current || rows[0]?.id || "");

@@ -7,6 +7,7 @@ import {
   getFreshness,
   getProfileKind,
   getTotalPages,
+  isDiscoveryNotInstalled,
   parseDiscoverySearch,
 } from "./discovery";
 
@@ -73,5 +74,15 @@ describe("display helpers", () => {
     expect(getTotalPages(0)).toBe(1);
     expect(getTotalPages(50)).toBe(3);
     expect(getTotalPages(100000)).toBe(41);
+  });
+});
+
+describe("isDiscoveryNotInstalled", () => {
+  it("detects missing functions and tables only", () => {
+    expect(isDiscoveryNotInstalled({ code: "PGRST202" })).toBe(true);
+    expect(isDiscoveryNotInstalled({ code: "PGRST205" })).toBe(true);
+    expect(isDiscoveryNotInstalled({ code: "42P01" })).toBe(true);
+    expect(isDiscoveryNotInstalled({ code: "42501" })).toBe(false);
+    expect(isDiscoveryNotInstalled(null)).toBe(false);
   });
 });
