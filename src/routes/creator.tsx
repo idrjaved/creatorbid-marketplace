@@ -324,6 +324,8 @@ function CreatorDashboard() {
   return (
     <DashboardShell
       title="Creator dashboard"
+      hideTitle
+      creatorNav
       items={[
         { to: "/creator", label: "Profile" },
         { to: "/creator/applications", label: "My Applications" },

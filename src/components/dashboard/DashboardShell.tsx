@@ -21,6 +21,13 @@ type Item = {
   label: string;
 };
 
+export const CREATOR_DASHBOARD_ITEMS: Item[] = [
+  { to: "/creator", label: "Profile" },
+  { to: "/creator/applications", label: "My Applications" },
+  { to: "/campaigns", label: "Browse Campaigns" },
+  { to: "/messages", label: "Messages" },
+];
+
 const itemIcons = {
   "/creator": UserRound,
   "/creator/applications": ClipboardList,
@@ -33,10 +40,14 @@ const itemIcons = {
 export function DashboardShell({
   title,
   items,
+  creatorNav = false,
+  hideTitle = false,
   children,
 }: {
   title: string;
   items: Item[];
+  creatorNav?: boolean;
+  hideTitle?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -46,7 +57,7 @@ export function DashboardShell({
           aria-label="Dashboard navigation"
           className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E4DFFF] bg-[#F1EEFF] p-3 shadow-card md:flex md:flex-col md:self-start md:p-4"
         >
-          {items.map((i) => {
+          {(creatorNav ? CREATOR_DASHBOARD_ITEMS : items).map((i) => {
             const Icon = itemIcons[i.to];
             return (
               <Link
@@ -68,7 +79,7 @@ export function DashboardShell({
           })}
         </nav>
         <div className="min-w-0 space-y-6">
-          <h1 className="text-3xl font-semibold sm:text-4xl">{title}</h1>
+          {!hideTitle && <h1 className="text-3xl font-semibold sm:text-4xl">{title}</h1>}
           {children}
         </div>
       </div>

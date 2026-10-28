@@ -226,6 +226,7 @@ function CampaignMarketplace() {
   return (
     <DashboardShell
       title="Campaign marketplace"
+      creatorNav
       items={[
         { to: "/campaigns", label: "Browse campaigns" },
         { to: "/creator", label: "My creator profile" },

@@ -126,6 +126,7 @@ function CreatorApplications() {
   return (
     <DashboardShell
       title="My Applications"
+      creatorNav
       items={[
         { to: "/creator", label: "Profile" },
         { to: "/creator/applications", label: "My Applications" },
