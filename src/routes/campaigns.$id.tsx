@@ -10,7 +10,6 @@ export const Route = createFileRoute("/campaigns/$id")({
       .from("campaigns")
       .select("id, brand_id, title, description, platform, niche, budget_usd, deadline, status")
       .eq("id", params.id)
-      .eq("status", "open")
       .maybeSingle();
 
     if (error) throw error;
@@ -128,7 +127,11 @@ function CampaignDetail() {
           </div>
 
           <div className="border-t pt-5">
-          {bidActionState === "submitted" ? (
+          {campaign.status !== "open" ? (
+            <button type="button" disabled className="btn btn-outline w-full">
+              Campaign closed
+            </button>
+          ) : bidActionState === "submitted" ? (
             <button type="button" disabled className="btn btn-primary w-full">
               Bid Submitted
             </button>

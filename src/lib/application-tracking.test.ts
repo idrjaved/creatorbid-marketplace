@@ -4,6 +4,7 @@ import {
   filterApplications,
   filterCampaignsById,
   filterCampaignsByApplicationStatus,
+  filterCampaignsWithApplications,
   getApplicationStatus,
   getCreatorProfileUrl,
 } from "./application-tracking";
@@ -80,12 +81,14 @@ describe("creator application filters", () => {
     expect(filterCampaignsByApplicationStatus(campaigns, [], "rejected")).toEqual([]);
   });
 
-  it("preserves the All and Accepted campaign views", () => {
+  it("preserves All and filters Accepted campaigns to matching bids", () => {
     const campaigns = [{ id: "campaign-a" }, { id: "campaign-b" }];
     const applications = [{ campaign_id: "campaign-a", status: "accepted" }];
 
     expect(filterCampaignsByApplicationStatus(campaigns, applications, "all")).toBe(campaigns);
-    expect(filterCampaignsByApplicationStatus(campaigns, applications, "accepted")).toBe(campaigns);
+    expect(filterCampaignsByApplicationStatus(campaigns, applications, "accepted")).toEqual([
+      campaigns[0],
+    ]);
   });
 });
 
@@ -102,5 +105,11 @@ describe("brand proposal campaign filters", () => {
 
   it("returns no campaigns for an unknown or unowned campaign ID", () => {
     expect(filterCampaignsById(campaigns, "campaign-other")).toEqual([]);
+  });
+
+  it("shows only campaigns with at least one proposal", () => {
+    const proposals = [{ campaign_id: "campaign-b" }, { campaign_id: "campaign-b" }];
+    expect(filterCampaignsWithApplications(campaigns, proposals)).toEqual([campaigns[1]]);
+    expect(filterCampaignsWithApplications(campaigns, [])).toEqual([]);
   });
 });

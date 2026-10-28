@@ -1,18 +1,27 @@
-
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import {
+  BRAND_DASHBOARD_ITEMS,
+  DashboardShell,
+  Panel,
+} from "@/components/dashboard/DashboardShell";
 import {
   APPLICATION_STATUS_FILTERS,
   filterApplications,
   filterCampaignsById,
   filterCampaignsByApplicationStatus,
+  filterCampaignsWithApplications,
   getApplicationStatus,
-  getCreatorProfileUrl,
   type ApplicationStatusFilter,
 } from "@/lib/application-tracking";
 import { supabase } from "@/lib/supabase";
 import { canMessageApplication } from "@/lib/messaging";
+import {
+  formatCreatorLocation,
+  normalizeCountry,
+  parseLegacyLocation,
+} from "@/lib/country-options";
+import { normalizeNiche } from "@/lib/types";
 
 type Bid = {
   id: string;
@@ -24,11 +33,12 @@ type Bid = {
   created_at: string;
   creator_profile?: {
     display_name: string | null;
-    tiktok: string | null;
-    instagram: string | null;
-    youtube: string | null;
     niche: string | null;
     followers: number | null;
+    location_city: string | null;
+    location_country: string | null;
+    location_legacy: string | null;
+    other_niche: string | null;
   } | null;
 };
 
@@ -38,12 +48,28 @@ type Campaign = {
   budget_usd: number;
 };
 
+function getCreatorLocation(profile: NonNullable<Bid["creator_profile"]>): string {
+  const parsed = parseLegacyLocation(profile.location_legacy ?? "");
+  const city = profile.location_city ?? parsed.city;
+  const country = normalizeCountry(profile.location_country ?? parsed.country) || "";
+  return formatCreatorLocation(city, country) || profile.location_legacy || "";
+}
+
+function getCreatorCategories(profile: NonNullable<Bid["creator_profile"]>): string[] {
+  const categories = (profile.niche ?? "")
+    .split(",")
+    .map((category) => normalizeNiche(category.trim()))
+    .filter(Boolean);
+  if (profile.other_niche) categories.push(profile.other_niche);
+  return [...new Set(categories)];
+}
+
 export const Route = createFileRoute("/brand/proposals")({
   ssr: false,
   validateSearch: (search: Record<string, unknown>) => ({
     campaignId:
-      typeof search.campaignId === "string" && search.campaignId.length > 0
-        ? search.campaignId
+      typeof search["campaignId"] === "string" && search["campaignId"].length > 0
+        ? search["campaignId"]
         : undefined,
   }),
   loader: async () => {
@@ -126,48 +152,44 @@ function Proposals() {
       return;
     }
 
-    setCampaigns(visibleCampaigns);
-
     const { data: bidData, error: bidError } = await supabase
       .from("bids")
       .select("id, campaign_id, creator_id, price_usd, pitch, status, created_at")
       .in("campaign_id", campaignIds)
       .order("created_at", { ascending: false });
 
-  if (bidError) {
-    setMessage(bidError.message);
+    if (bidError) {
+      setMessage(bidError.message);
+      setLoading(false);
+      return;
+    }
+
+    const creatorIds = [...new Set((bidData ?? []).map((bid) => bid.creator_id))];
+
+    const { data: creatorProfiles, error: creatorError } = creatorIds.length
+      ? await supabase
+          .from("creator_profiles")
+          .select(
+            "id, display_name, niche, followers, location_city, location_country, location_legacy, other_niche",
+          )
+          .in("id", creatorIds)
+      : { data: [], error: null };
+
+    if (creatorError) {
+      setMessage(`Could not load creator profiles: ${creatorError.message}`);
+      setLoading(false);
+      return;
+    }
+
+    const profileMap = new Map((creatorProfiles ?? []).map((profile) => [profile.id, profile]));
+
+    const proposals = (bidData ?? []).map((bid) => ({
+      ...bid,
+      creator_profile: profileMap.get(bid.creator_id) ?? null,
+    })) as Bid[];
+    setCampaigns(filterCampaignsWithApplications(visibleCampaigns, proposals));
+    setBids(proposals);
     setLoading(false);
-    return;
-  }
-
-const creatorIds = [...new Set((bidData ?? []).map((bid) => bid.creator_id))];
-
-const { data: creatorProfiles, error: creatorError } = creatorIds.length
-  ? await supabase
-      .from("creator_profiles")
-      .select("id, display_name, tiktok, instagram, youtube, niche, followers")
-      .in("id", creatorIds)
-  : { data: [], error: null };
-
-if (creatorError) {
-  setMessage(`Could not load creator profiles: ${creatorError.message}`);
-  setLoading(false);
-  return;
-}
-
-const profileMap = new Map(
-  (creatorProfiles ?? []).map((profile) => [profile.id, profile])
-);
-
-setBids(
-  (bidData ?? []).map((bid) => ({
-    ...bid,
-    creator_profile: profileMap.get(bid.creator_id) ?? null,
-  })) as Bid[]
-);
-setLoading(false);
-
-
   }
 
   useEffect(() => {
@@ -181,17 +203,12 @@ setLoading(false);
     setUpdating(bidId);
     setMessage("");
 
-    const { error } = await supabase
-      .from("bids")
-      .update({ status })
-      .eq("id", bidId);
+    const { error } = await supabase.from("bids").update({ status }).eq("id", bidId);
 
     if (error) {
       setMessage(`Could not update bid: ${error.message}`);
     } else {
-      setBids((current) =>
-        current.map((bid) => bid.id === bidId ? { ...bid, status } : bid)
-      );
+      setBids((current) => current.map((bid) => (bid.id === bidId ? { ...bid, status } : bid)));
       setMessage(`Bid ${status} successfully.`);
     }
 
@@ -206,14 +223,7 @@ setLoading(false);
   );
 
   return (
-    <DashboardShell
-      title="Proposals"
-      items={[
-        { to: "/brand", label: "Overview" },
-        { to: "/brand/proposals", label: "Proposals" },
-        { to: "/messages", label: "Messages" },
-      ]}
-    >
+    <DashboardShell title="Proposals" items={BRAND_DASHBOARD_ITEMS}>
       {campaignId && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-semibold">
@@ -244,13 +254,17 @@ setLoading(false);
         <Panel title="Proposals">
           <p>
             {campaignId
-              ? "This campaign isn't available."
-              : "You haven't created any campaigns yet."}
+              ? "No proposals are available for this campaign."
+              : "Campaigns appear here after a creator submits a proposal."}
           </p>
         </Panel>
       ) : (
         <>
-          {message && <p role="status" className="mb-4 text-sm">{message}</p>}
+          {message && (
+            <p role="status" className="mb-4 text-sm">
+              {message}
+            </p>
+          )}
           <div className="mb-5 flex flex-wrap gap-2" aria-label="Filter applications by status">
             {APPLICATION_STATUS_FILTERS.map((status) => (
               <button
@@ -268,123 +282,117 @@ setLoading(false);
               </button>
             ))}
           </div>
-          {filteredCampaigns.length === 0 && statusFilter !== "all" && statusFilter !== "accepted" ? (
-            <p className="text-sm text-muted-foreground">
-              No {statusFilter} applications found.
-            </p>
-          ) : filteredCampaigns.map((campaign) => {
-            const campaignBids = filteredBids.filter(
-              (bid) => bid.campaign_id === campaign.id
-            );
+          {filteredCampaigns.length === 0 && statusFilter !== "all" ? (
+            <p className="text-sm text-muted-foreground">No {statusFilter} applications found.</p>
+          ) : (
+            filteredCampaigns.map((campaign) => {
+              const campaignBids = filteredBids.filter((bid) => bid.campaign_id === campaign.id);
 
-            return (
-              <Panel
-                key={campaign.id}
-                title={campaign.title}
-                action={
-                  <span className="text-sm text-muted-foreground">
-                    Budget: ${Number(campaign.budget_usd).toLocaleString()}
-                  </span>
-                }
-              >
-                {campaignBids.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {bids.some((bid) => bid.campaign_id === campaign.id)
-                      ? "No applications match this status filter."
-                      : "No applications yet."}
-                  </p>
-                ) : (
-                  <div className="divide-y rounded-xl border px-4 sm:px-5">
-                    {campaignBids.map((bid) => (
-                      <article key={bid.id} className="space-y-3 py-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="font-semibold">
-                              {bid.creator_profile?.display_name || `Creator ${bid.creator_id.slice(0, 8)}`}
-                            </p>
-                            {bid.creator_profile && getCreatorProfileUrl(bid.creator_profile) && (
-                              <a
+              return (
+                <Panel
+                  key={campaign.id}
+                  title={campaign.title}
+                  action={
+                    <span className="text-sm text-muted-foreground">
+                      Budget: ${Number(campaign.budget_usd).toLocaleString()}
+                    </span>
+                  }
+                >
+                  {campaignBids.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {bids.some((bid) => bid.campaign_id === campaign.id)
+                        ? "No applications match this status filter."
+                        : "No applications yet."}
+                    </p>
+                  ) : (
+                    <div className="divide-y rounded-xl border px-4 sm:px-5">
+                      {campaignBids.map((bid) => (
+                        <article key={bid.id} className="space-y-3 py-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="font-semibold">
+                                {bid.creator_profile?.display_name ||
+                                  `Creator ${bid.creator_id.slice(0, 8)}`}
+                              </p>
+                              <Link
                                 className="text-sm text-primary hover:underline"
-                                href={getCreatorProfileUrl(bid.creator_profile)!}
-                                target="_blank"
-                                rel="noreferrer"
+                                to="/creators/$id"
+                                params={{ id: bid.creator_id }}
                               >
                                 Open creator profile
-                              </a>
-                            )}
+                              </Link>
 
-{bid.creator_profile && (
-  <div className="mt-1 space-y-1 text-sm text-muted-foreground">
-    {bid.creator_profile.niche && (
-      <p>Niche: {bid.creator_profile.niche}</p>
-    )}
+                              {bid.creator_profile && (
+                                <div className="mt-1 space-y-1 text-sm text-muted-foreground">
+                                  {getCreatorLocation(bid.creator_profile) && (
+                                    <p>Location: {getCreatorLocation(bid.creator_profile)}</p>
+                                  )}
 
-    {bid.creator_profile.followers != null && (
-      <p>Total Followers: {Number(bid.creator_profile.followers).toLocaleString()}</p>
-    )}
+                                  {getCreatorCategories(bid.creator_profile).length > 0 && (
+                                    <p>
+                                      Categories:{" "}
+                                      {getCreatorCategories(bid.creator_profile).join(", ")}
+                                    </p>
+                                  )}
 
-    {bid.creator_profile.tiktok && (
-      <p>TikTok: {bid.creator_profile.tiktok}</p>
-    )}
-
-    {bid.creator_profile.instagram && (
-      <p>Instagram: {bid.creator_profile.instagram}</p>
-    )}
-
-    {bid.creator_profile.youtube && (
-      <p>YouTube: {bid.creator_profile.youtube}</p>
-    )}
-  </div>
-)}
-                            <p className="text-xs text-muted-foreground">
-                              Submitted: {new Date(bid.created_at).toLocaleDateString()}
-                            </p>
+                                  {bid.creator_profile.followers != null && (
+                                    <p>
+                                      Total Followers:{" "}
+                                      {Number(bid.creator_profile.followers).toLocaleString()}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                              <p className="text-xs text-muted-foreground">
+                                Submitted: {new Date(bid.created_at).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold capitalize text-accent-foreground">
+                              {getApplicationStatus(bid.status)}
+                            </span>
                           </div>
-                          <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold capitalize text-accent-foreground">
-                            {getApplicationStatus(bid.status)}
-                          </span>
-                        </div>
 
-                        <p className="text-lg font-semibold">
-                          ${Number(bid.price_usd).toLocaleString()}
-                        </p>
-                        <p className="whitespace-pre-wrap text-sm">{bid.pitch}</p>
+                          <p className="text-lg font-semibold">
+                            ${Number(bid.price_usd).toLocaleString()}
+                          </p>
+                          <p className="whitespace-pre-wrap text-sm">{bid.pitch}</p>
 
-                        {canMessageApplication(bid.status) && (
-                          <Link
-                            to="/messages"
-                            search={{ bidId: bid.id }}
-                            className="btn btn-outline py-2"
-                          >
-                            Message Creator
-                          </Link>
-                        )}
-
-                        {bid.status === "pending" && (
-                          <div className="flex gap-2">
-                            <button
-                              className="btn btn-outline flex-1"
-                              disabled={updating === bid.id}
-                              onClick={() => void updateBid(bid.id, "rejected")}
+                          {canMessageApplication(bid.status) && (
+                            <Link
+                              to="/messages"
+                              search={{ bidId: bid.id }}
+                              className="btn btn-outline py-2"
                             >
-                              Reject
-                            </button>
-                            <button
-                              className="btn btn-primary flex-1"
-                              disabled={updating === bid.id}
-                              onClick={() => void updateBid(bid.id, "accepted")}
-                            >
-                              {updating === bid.id ? "Updating..." : "Accept"}
-                            </button>
-                          </div>
-                        )}
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </Panel>
-            );
-          })}
+                              Message Creator
+                            </Link>
+                          )}
+
+                          {bid.status === "pending" && (
+                            <div className="flex gap-2">
+                              <button
+                                className="btn btn-outline flex-1"
+                                disabled={updating === bid.id}
+                                onClick={() => void updateBid(bid.id, "rejected")}
+                              >
+                                Reject
+                              </button>
+                              <button
+                                className="btn btn-primary flex-1"
+                                disabled={updating === bid.id}
+                                onClick={() => void updateBid(bid.id, "accepted")}
+                              >
+                                {updating === bid.id ? "Updating..." : "Accept"}
+                              </button>
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </Panel>
+              );
+            })
+          )}
         </>
       )}
     </DashboardShell>

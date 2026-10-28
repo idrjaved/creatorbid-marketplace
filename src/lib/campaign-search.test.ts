@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filterMarketplaceCampaigns } from "./campaign-search";
+import { NICHES, PLATFORMS } from "./types";
 
 const campaigns = [
   {
@@ -54,6 +55,30 @@ describe("campaign marketplace search", () => {
         maxBudget: 4000,
       }).map((c) => c.id),
     ).toEqual(["audio"]);
+  });
+
+  it("matches legacy campaign categories through the canonical filter options", () => {
+    expect(
+      filterMarketplaceCampaigns(campaigns, {
+        ...noFilters,
+        niche: "Technology",
+      }).map((campaign) => campaign.id),
+    ).toEqual(["audio"]);
+  });
+
+  it("uses only the approved campaign platform and category options", () => {
+    expect(PLATFORMS).toEqual([
+      "Instagram",
+      "TikTok",
+      "YouTube",
+      "Facebook",
+      "Telegram",
+      "X (Twitter)",
+      "Snapchat",
+    ]);
+    expect(NICHES).toContain("Other");
+    expect(NICHES).toContain("Beauty & Skincare");
+    expect(NICHES).not.toContain("Reddit");
   });
 
   it("returns all campaigns when filters are cleared", () => {

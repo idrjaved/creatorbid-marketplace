@@ -58,6 +58,25 @@ to the authenticated creator's own user-ID folder; avatar images themselves are 
 so they can be displayed in profiles. Gender and age are not stored in the publicly readable profile
 table and are accessible only to their owner.
 
+### Enable creator locations and featured work
+
+After the creator profile enhancements migration above, apply
+[`20261028105600_creator_profile_showcase.sql`](./supabase/migrations/20261028105600_creator_profile_showcase.sql)
+once in the Supabase Dashboard SQL Editor. It adds structured location, custom niche, and ordered
+featured-video columns to `creator_profiles`, and copies any existing auth-metadata location into a
+legacy column without deleting it. It does not create tables or change RLS policies; existing
+`creator_profiles` row-level access rules continue to govern these fields. The migration is safe to
+rerun and requests a PostgREST schema-cache reload.
+
+### Enable brand campaign management and public creator profiles
+
+After the creator profile showcase migration, apply
+[`20261028121000_brand_campaign_workflow.sql`](./supabase/migrations/20261028121000_brand_campaign_workflow.sql)
+once in the Supabase Dashboard SQL Editor. It backfills the creator biography into the existing
+public creator profile table, restricts campaign updates to the owning brand, and adds a database
+trigger that rejects bid inserts unless the campaign is open. It preserves current campaigns,
+bids, and conversations.
+
 ### Enable campaign publisher names
 
 Campaign creation stores the authenticated brand user ID in `campaigns.brand_id`, and the brand profile upsert stores that same ID in `brand_profiles.id`. Profile names use the `company_name` column. The app reads this association from the authenticated-only `campaign_brand_names` view.

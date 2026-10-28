@@ -126,6 +126,7 @@ function CreatorApplications() {
   return (
     <DashboardShell
       title="My Applications"
+      creatorNav
       items={[
         { to: "/creator", label: "Profile" },
         { to: "/creator/applications", label: "My Applications" },
@@ -133,7 +134,10 @@ function CreatorApplications() {
         { to: "/messages", label: "Messages" },
       ]}
     >
-      <Panel title="Campaign applications" action={<span className="text-sm text-muted-foreground">{applications.length} total</span>}>
+      <Panel
+        title="Campaign applications"
+        action={<span className="text-sm text-muted-foreground">{applications.length} total</span>}
+      >
         {loading ? (
           <p>Loading your applications...</p>
         ) : message ? (

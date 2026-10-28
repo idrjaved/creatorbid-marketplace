@@ -4,7 +4,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
-import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import { BRAND_DASHBOARD_ITEMS, DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { DemoBadge, NotConnectedNotice } from "@/components/demo/Notices";
 import { Field } from "@/components/forms/Field";
 import { brandCampaignsQuery, demoBrandQuery, formatDate, formatUsd } from "@/lib/data";
@@ -137,17 +137,20 @@ function BrandDashboard() {
     <DashboardShell
       title="Brand dashboard"
       items={[
-        { to: "/brand", label: "Overview" },
-        { to: "/brand/proposals", label: "Proposals" },
-        { to: "/messages", label: "Messages" },
+        ...BRAND_DASHBOARD_ITEMS,
       ]}
     >
       <Panel
         title="Your campaigns"
         action={
-          <Link to="/brand/campaigns/new" className="btn btn-primary py-2">
-            New campaign
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/brand/campaigns" className="btn btn-outline py-2">
+              Manage campaigns
+            </Link>
+            <Link to="/brand/campaigns/new" className="btn btn-primary py-2">
+              New campaign
+            </Link>
+          </div>
         }
       >
         <div className="divide-y rounded-xl border px-4 sm:px-5">
@@ -162,13 +165,17 @@ function BrandDashboard() {
                 <span className="text-muted-foreground">
                   {c.bidCount} {c.bidCount === 1 ? "application" : "applications"}
                 </span>
-                <Link
-                  to="/brand/proposals"
-                  search={{ campaignId: c.id }}
-                  className="btn btn-outline py-2"
-                >
-                  View Applications
-                </Link>
+                {c.bidCount > 0 ? (
+                  <Link
+                    to="/brand/proposals"
+                    search={{ campaignId: c.id }}
+                    className="btn btn-outline py-2"
+                  >
+                    View Proposals
+                  </Link>
+                ) : (
+                  <span className="text-xs text-muted-foreground">No proposals yet</span>
+                )}
                 {c.isDemo && <DemoBadge />}
               </div>
             </div>

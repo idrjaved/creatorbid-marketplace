@@ -1,11 +1,20 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useFieldArray, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
+import { CreatorProfileOverview } from "@/components/dashboard/CreatorProfileOverview";
+import { FeaturedVideoCard } from "@/components/dashboard/FeaturedVideoCard";
 import { ProfileCompletion } from "@/components/dashboard/ProfileCompletion";
 import { Field } from "@/components/forms/Field";
+import {
+  COUNTRIES,
+  formatCreatorLocation,
+  normalizeCountry,
+  parseLegacyLocation,
+} from "@/lib/country-options";
+import { parseFeaturedVideoUrl } from "@/lib/featured-videos";
 import {
   CREATOR_AVATAR_BUCKET,
   getCreatorAvatarError,
@@ -15,12 +24,14 @@ import {
 } from "@/lib/creator-profile";
 import { supabase } from "@/lib/supabase";
 import { creatorProfileSchema } from "@/lib/schemas";
-import { NICHES } from "@/lib/types";
+import { NICHES, normalizeNiche } from "@/lib/types";
 import type { Niche } from "@/lib/types";
-import { safeExternalUrl } from "@/lib/utils";
 
 export const Route = createFileRoute("/creator")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(search["edit"] === true || search["edit"] === "true" ? { edit: true } : {}),
+  }),
   loader: async () => {
     const {
       data: { user },
@@ -58,10 +69,34 @@ export const Route = createFileRoute("/creator")({
 
     if (privateProfileError) throw privateProfileError;
 
+    const { data: applications, error: applicationsError } = await supabase
+      .from("bids")
+      .select("status")
+      .eq("creator_id", user.id);
+
+    if (applicationsError) throw applicationsError;
+
     const niches = (data?.niche ?? "")
       .split(",")
       .map((niche: string) => niche.trim())
-      .filter((niche: string): niche is Niche => NICHES.includes(niche as Niche));
+      .map(normalizeNiche)
+      .filter((niche: string): niche is Niche => NICHES.includes(niche as (typeof NICHES)[number]));
+    const legacyLocation =
+      data?.location_legacy ||
+      (typeof user.user_metadata?.["location"] === "string" ? user.user_metadata["location"] : "");
+    const parsedLocation = parseLegacyLocation(legacyLocation);
+    const locationCity = data?.location_city ?? parsedLocation.city;
+    const locationCountry =
+      normalizeCountry(data?.location_country ?? parsedLocation.country) || "";
+    const featuredVideos = Array.isArray(data?.featured_videos)
+      ? data.featured_videos
+          .filter((url: unknown): url is string => typeof url === "string")
+          .flatMap((url: string) => {
+            const video = parseFeaturedVideoUrl(url);
+            return video ? [video.url] : [];
+          })
+          .slice(0, 3)
+      : [];
 
     return {
       id: user.id,
@@ -70,9 +105,12 @@ export const Route = createFileRoute("/creator")({
       avatarUrl: data?.avatar_path
         ? supabase.storage.from(CREATOR_AVATAR_BUCKET).getPublicUrl(data.avatar_path).data.publicUrl
         : null,
-      bio: typeof user.user_metadata?.["bio"] === "string" ? user.user_metadata["bio"] : "",
-      location:
-        typeof user.user_metadata?.["location"] === "string" ? user.user_metadata["location"] : "",
+      bio:
+        data?.bio ||
+        (typeof user.user_metadata?.["bio"] === "string" ? user.user_metadata["bio"] : ""),
+      city: locationCity,
+      country: locationCountry,
+      location: formatCreatorLocation(locationCity, locationCountry) || legacyLocation,
       gender: privateProfile?.gender ?? "",
       age: privateProfile?.age == null ? "" : String(privateProfile.age),
       socials: {
@@ -81,6 +119,8 @@ export const Route = createFileRoute("/creator")({
         youtube: data?.youtube || "",
       },
       niches,
+      otherNiche: data?.other_niche ?? "",
+      featuredVideos,
       metrics: {
         followers: data?.followers ?? 0,
         avgViews: data?.avg_views ?? 0,
@@ -88,6 +128,10 @@ export const Route = createFileRoute("/creator")({
       },
       portfolio: data?.portfolio_url ? [{ title: "Portfolio", url: data.portfolio_url }] : [],
       askingRateUsd: Number(data?.asking_rate_usd ?? 0),
+      applicationCounts: {
+        pending: (applications ?? []).filter(({ status }) => status === "pending").length,
+        accepted: (applications ?? []).filter(({ status }) => status === "accepted").length,
+      },
     };
   },
   head: () => ({
@@ -117,23 +161,34 @@ type Input = z.input<typeof creatorProfileSchema>;
 
 function CreatorDashboard() {
   const profile = Route.useLoaderData();
+  const { edit: editingFromUrl } = Route.useSearch();
+  const navigate = useNavigate();
   const [savedProfile, setSavedProfile] = useState(profile);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(Boolean(editingFromUrl));
   const [message, setMessage] = useState("");
   const [selectedAvatar, setSelectedAvatar] = useState<File | null>(null);
   const [avatarRemoved, setAvatarRemoved] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [nicheSearch, setNicheSearch] = useState("");
   const {
     register,
     watch,
     handleSubmit,
     reset,
+    control,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<Input>({
     resolver: zodResolver(creatorProfileSchema),
     mode: "onTouched",
     defaultValues: getProfileFormValues(profile),
   });
+  const videoFields = useFieldArray({ control, name: "featuredVideos" });
+  const values = watch();
+  const selectedNiches = values.niches ?? [];
+  const visibleNiches = NICHES.filter((niche) =>
+    niche.toLocaleLowerCase().includes(nicheSearch.trim().toLocaleLowerCase()),
+  );
 
   useEffect(() => {
     if (!selectedAvatar) {
@@ -146,11 +201,23 @@ function CreatorDashboard() {
     return () => URL.revokeObjectURL(previewUrl);
   }, [selectedAvatar]);
 
+  useEffect(() => {
+    if (editingFromUrl) {
+      setSelectedAvatar(null);
+      setAvatarRemoved(false);
+      setMessage("");
+      setIsEditing(true);
+    } else {
+      setIsEditing(false);
+    }
+  }, [editingFromUrl]);
+
   function startEditing() {
     setSelectedAvatar(null);
     setAvatarRemoved(false);
     setMessage("");
     setIsEditing(true);
+    void navigate({ to: "/creator", search: { edit: true }, replace: true });
   }
 
   const onSubmit = handleSubmit(async (values) => {
@@ -231,7 +298,11 @@ function CreatorDashboard() {
       avatarPath: nextAvatarPath,
       avatarUrl,
       bio: values.bio.trim(),
-      location: values.location.trim(),
+      city: values.city.trim(),
+      country: normalizeCountry(values.country) || "",
+      location:
+        formatCreatorLocation(values.city, normalizeCountry(values.country) || "") ||
+        values.city.trim(),
       gender: values.gender,
       age: values.age === "" ? "" : String(values.age),
       socials: {
@@ -239,13 +310,18 @@ function CreatorDashboard() {
         instagram: values.instagram,
         youtube: values.youtube,
       },
-      niches: values.niches,
+      niches: values.niches.map(normalizeNiche) as Niche[],
+      otherNiche: values.niches.includes("Other") ? values.otherNiche.trim() : "",
       metrics: {
         followers: Number(values.followers),
         avgViews: Number(values.avgViews),
         engagementRate: Number(values.engagementRate),
       },
       portfolio: values.portfolioUrl ? [{ title: "Portfolio", url: values.portfolioUrl }] : [],
+      featuredVideos: values.featuredVideos.flatMap(({ url }) => {
+        const video = parseFeaturedVideoUrl(url);
+        return video ? [video.url] : [];
+      }),
       askingRateUsd: Number(values.askingRateUsd),
     });
 
@@ -263,7 +339,12 @@ function CreatorDashboard() {
     setAvatarRemoved(false);
 
     const { error: metadataError } = await supabase.auth.updateUser({
-      data: { bio: values.bio.trim(), location: values.location.trim() },
+      data: {
+        bio: values.bio.trim(),
+        location:
+          formatCreatorLocation(values.city, normalizeCountry(values.country) || "") ||
+          values.city.trim(),
+      },
     });
 
     if (metadataError) {
@@ -275,14 +356,14 @@ function CreatorDashboard() {
 
     reset(values);
     setIsEditing(false);
+    void navigate({ to: "/creator", search: { edit: false }, replace: true });
     setMessage(cleanupMessage || "Creator profile saved successfully.");
   });
 
-  const values = watch();
   const checks = [
     values.displayName,
     values.bio.trim(),
-    values.location.trim(),
+    values.city.trim() || values.country.trim(),
     values.tiktok || values.instagram || values.youtube,
     values.niches.length > 0,
     Number(values.followers) > 0,
@@ -295,6 +376,8 @@ function CreatorDashboard() {
   return (
     <DashboardShell
       title="Creator dashboard"
+      hideTitle
+      creatorNav
       items={[
         { to: "/creator", label: "Profile" },
         { to: "/creator/applications", label: "My Applications" },
@@ -302,12 +385,6 @@ function CreatorDashboard() {
         { to: "/messages", label: "Messages" },
       ]}
     >
-      <ProfileCompletion
-        completion={completion}
-        isEditing={isEditing}
-        onCompleteProfile={startEditing}
-      />
-
       {message && (
         <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
           {message}
@@ -315,387 +392,445 @@ function CreatorDashboard() {
       )}
 
       {!isEditing ? (
-        <Panel
-          title="Creator profile"
-          action={
-            <button type="button" className="btn btn-outline py-2" onClick={startEditing}>
-              Edit Profile
-            </button>
-          }
-        >
-          <div className="flex flex-col gap-5 border-b pb-5 sm:flex-row sm:items-center">
-            {savedProfile.avatarUrl ? (
-              <img
-                src={savedProfile.avatarUrl}
-                alt=""
-                className="h-14 w-14 shrink-0 rounded-2xl object-cover"
-              />
-            ) : (
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent text-xl font-bold text-accent-foreground">
-                {savedProfile.displayName.trim().charAt(0).toUpperCase() || "C"}
-              </div>
-            )}
-            <div className="min-w-0">
-              <h3 className="text-xl font-semibold">{savedProfile.displayName || "Creator name not set"}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">{savedProfile.location || "Location not added"}</p>
-            </div>
-          </div>
-          <div className="grid gap-6 py-6 md:grid-cols-2">
-            <section>
-              <h3 className="text-sm font-semibold">About</h3>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                {savedProfile.bio || "Add a short bio to introduce yourself to brands."}
-              </p>
-            </section>
-            <section>
-              <h3 className="text-sm font-semibold">Social profiles</h3>
-              <div className="mt-2 space-y-2 text-sm">
-                {([
-                  ["TikTok", savedProfile.socials.tiktok],
-                  ["Instagram", savedProfile.socials.instagram],
-                  ["YouTube", savedProfile.socials.youtube],
-                ] as const).map(([label, url]) => (
-                  <p key={label}>
-                    <span className="text-muted-foreground">{label}: </span>
-                    {safeExternalUrl(url) ? (
-                      <a href={safeExternalUrl(url)} target="_blank" rel="noreferrer" className="break-all font-medium text-primary hover:underline">
-                        {url}
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">Not added</span>
-                    )}
-                  </p>
-                ))}
-              </div>
-            </section>
-          </div>
-          <section className="border-t py-5">
-            <h3 className="text-sm font-semibold">Content categories</h3>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {savedProfile.niches.length > 0 ? savedProfile.niches.map((niche: Niche) => (
-                <span key={niche} className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">
-                  {niche}
-                </span>
-              )) : <span className="text-sm text-muted-foreground">No categories added</span>}
-            </div>
-          </section>
-          <section className="border-t pt-5">
-            <h3 className="text-sm font-semibold">Audience & rates</h3>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ["Total Followers", Number(savedProfile.metrics.followers).toLocaleString()],
-                ["Avg. views", Number(savedProfile.metrics.avgViews).toLocaleString()],
-                ["Engagement", `${savedProfile.metrics.engagementRate}%`],
-                ["Rate per post", `$${Number(savedProfile.askingRateUsd).toLocaleString()}`],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl bg-secondary/70 p-3">
-                  <p className="text-xs text-muted-foreground">{label}</p>
-                  <p className="mt-1 font-semibold">{value}</p>
-                </div>
-              ))}
-            </div>
-            <div className="mt-5">
-              <h4 className="text-sm font-semibold">Portfolio</h4>
-              {safeExternalUrl(savedProfile.portfolio[0]?.url) ? (
-                <a
-                  href={safeExternalUrl(savedProfile.portfolio[0]?.url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-block break-all text-sm text-primary hover:underline"
-                >
-                  {savedProfile.portfolio[0]?.title || savedProfile.portfolio[0]?.url}
-                </a>
-              ) : (
-                <p className="mt-1 text-sm text-muted-foreground">No portfolio link added</p>
-              )}
-            </div>
-          </section>
-        </Panel>
+        <>
+          <CreatorProfileOverview
+            profile={savedProfile}
+            pendingApplications={savedProfile.applicationCounts.pending}
+            acceptedApplications={savedProfile.applicationCounts.accepted}
+          />
+          <ProfileCompletion
+            completion={completion}
+            isEditing={isEditing}
+            onCompleteProfile={startEditing}
+          />
+        </>
       ) : (
-      <form className="space-y-6" onSubmit={onSubmit} noValidate>
-        <Panel title="Profile picture">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-            {avatarImageUrl ? (
-              <img src={avatarImageUrl} alt="" className="h-20 w-20 shrink-0 rounded-2xl object-cover" />
-            ) : (
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-accent text-2xl font-bold text-accent-foreground">
-                {savedProfile.displayName.trim().charAt(0).toUpperCase() || "C"}
-              </div>
-            )}
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-3">
-                <input
-                  id="avatarUpload"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="peer sr-only"
-                  aria-describedby="avatarHelp"
-                  onChange={(event) => {
-                    const input = event.currentTarget;
-                    const file = input.files?.[0];
-                    if (!file) return;
-                    input.value = "";
-                    const error = getCreatorAvatarError(file);
-                    if (error) {
-                      setMessage(error);
-                      return;
-                    }
-                    setMessage("");
-                    setSelectedAvatar(file);
-                    setAvatarRemoved(false);
-                  }}
+        <form className="space-y-6" onSubmit={onSubmit} noValidate>
+          <ProfileCompletion
+            completion={completion}
+            isEditing={isEditing}
+            onCompleteProfile={startEditing}
+          />
+          <Panel title="Profile picture">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+              {avatarImageUrl ? (
+                <img
+                  src={avatarImageUrl}
+                  alt=""
+                  className="h-20 w-20 shrink-0 rounded-2xl object-cover"
                 />
-                <label
-                  htmlFor="avatarUpload"
-                  className="btn btn-outline cursor-pointer py-2 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
-                >
-                  {selectedAvatar ? "Replace picture" : "Upload picture"}
-                </label>
-                {(selectedAvatar || savedProfile.avatarPath) && (
-                  <button
-                    type="button"
-                    className="btn btn-outline py-2"
-                    onClick={() => {
-                      setSelectedAvatar(null);
-                      setAvatarRemoved(true);
+              ) : (
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-accent text-2xl font-bold text-accent-foreground">
+                  {savedProfile.displayName.trim().charAt(0).toUpperCase() || "C"}
+                </div>
+              )}
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-3">
+                  <input
+                    id="avatarUpload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="peer sr-only"
+                    aria-describedby="avatarHelp"
+                    onChange={(event) => {
+                      const input = event.currentTarget;
+                      const file = input.files?.[0];
+                      if (!file) return;
+                      input.value = "";
+                      const error = getCreatorAvatarError(file);
+                      if (error) {
+                        setMessage(error);
+                        return;
+                      }
+                      setMessage("");
+                      setSelectedAvatar(file);
+                      setAvatarRemoved(false);
                     }}
+                  />
+                  <label
+                    htmlFor="avatarUpload"
+                    className="btn btn-outline cursor-pointer py-2 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
                   >
-                    Remove picture
-                  </button>
-                )}
+                    {selectedAvatar ? "Replace picture" : "Upload picture"}
+                  </label>
+                  {(selectedAvatar || savedProfile.avatarPath) && (
+                    <button
+                      type="button"
+                      className="btn btn-outline py-2"
+                      onClick={() => {
+                        setSelectedAvatar(null);
+                        setAvatarRemoved(true);
+                      }}
+                    >
+                      Remove picture
+                    </button>
+                  )}
+                </div>
+                <p id="avatarHelp" className="text-sm text-muted-foreground">
+                  JPG, PNG, or WebP. Maximum file size 5 MB.
+                </p>
               </div>
-              <p id="avatarHelp" className="text-sm text-muted-foreground">
-                JPG, PNG, or WebP. Maximum file size 5 MB.
-              </p>
             </div>
-          </div>
-        </Panel>
+          </Panel>
 
-        <Panel title="About you">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Display name"
-              htmlFor="displayName"
-              {...(errors.displayName?.message ? { error: errors.displayName.message } : {})}
-            >
-              <input
-                id="displayName"
-                autoComplete="name"
-                className="field-input"
-                {...register("displayName")}
-              />
-            </Field>
-            <Field
-              label="Location"
-              htmlFor="location"
-              {...(errors.location?.message ? { error: errors.location.message } : {})}
-            >
-              <input
-                id="location"
-                autoComplete="address-level2"
-                placeholder="City, Country"
-                className="field-input"
-                {...register("location")}
-              />
-            </Field>
-            <Field label="Gender (optional)" htmlFor="gender">
-              <select id="gender" className="field-input" {...register("gender")}>
-                <option value="">Select an option</option>
-                <option value="woman">Woman</option>
-                <option value="man">Man</option>
-                <option value="non_binary">Non-binary</option>
-                <option value="genderqueer">Genderqueer</option>
-                <option value="another_identity">Another gender identity</option>
-                <option value="prefer_not_to_say">Prefer not to say</option>
-              </select>
-            </Field>
-            <Field
-              label="Age (optional)"
-              htmlFor="age"
-              {...(errors.age?.message ? { error: errors.age.message } : {})}
-            >
-              <input
-                id="age"
-                type="number"
-                min="13"
-                max="120"
-                step="1"
-                className="field-input"
-                aria-describedby="privateDetailsHelp"
-                {...register("age")}
-              />
-            </Field>
-          </div>
-          <p id="privateDetailsHelp" className="mt-2 text-xs text-muted-foreground">
-            Gender and age are private and visible only to you.
-          </p>
-          <div className="mt-4">
-            <Field
-              label="Bio"
-              htmlFor="bio"
-              {...(errors.bio?.message ? { error: errors.bio.message } : {})}
-            >
-              <textarea
-                id="bio"
-                rows={4}
-                maxLength={1000}
-                className="field-input resize-y"
-                placeholder="Tell brands about your content and audience."
-                {...register("bio")}
-              />
-            </Field>
-          </div>
-        </Panel>
-
-        <Panel title="Social media">
-          <div className="grid gap-4 sm:grid-cols-3">
-            {(["tiktok", "instagram", "youtube"] as const).map((platform) => (
+          <Panel title="About you">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field
-                key={platform}
-                label={
-                  {
-                    tiktok: "TikTok",
-                    instagram: "Instagram",
-                    youtube: "YouTube",
-                  }[platform]
-                }
-                htmlFor={platform}
-                {...(errors[platform]?.message ? { error: errors[platform].message } : {})}
+                label="Display name"
+                htmlFor="displayName"
+                {...(errors.displayName?.message ? { error: errors.displayName.message } : {})}
               >
                 <input
-                  id={platform}
-                  type="url"
-                  placeholder="https://"
+                  id="displayName"
+                  autoComplete="name"
                   className="field-input"
-                  {...register(platform)}
+                  {...register("displayName")}
                 />
               </Field>
-            ))}
-          </div>
-        </Panel>
+              <Field
+                label="Country"
+                htmlFor="country"
+                {...(errors.country?.message ? { error: errors.country.message } : {})}
+              >
+                <input
+                  id="country"
+                  list="creator-country-options"
+                  autoComplete="country-name"
+                  placeholder="Search countries..."
+                  className="field-input"
+                  {...register("country")}
+                />
+                <datalist id="creator-country-options">
+                  {COUNTRIES.map((country) => (
+                    <option key={country} value={country} />
+                  ))}
+                </datalist>
+              </Field>
+              <Field label="City (optional)" htmlFor="city">
+                <input
+                  id="city"
+                  autoComplete="address-level2"
+                  placeholder="Enter your city"
+                  className="field-input"
+                  {...register("city")}
+                />
+              </Field>
+              <Field label="Gender (optional)" htmlFor="gender">
+                <select id="gender" className="field-input" {...register("gender")}>
+                  <option value="">Select an option</option>
+                  <option value="woman">Female</option>
+                  <option value="man">Male</option>
+                  <option value="non_binary">Non-binary</option>
+                  <option value="genderqueer">Genderqueer</option>
+                  <option value="another_identity">Another gender identity</option>
+                  <option value="prefer_not_to_say">Prefer not to say</option>
+                </select>
+              </Field>
+              <Field
+                label="Age (optional)"
+                htmlFor="age"
+                {...(errors.age?.message ? { error: errors.age.message } : {})}
+              >
+                <input
+                  id="age"
+                  type="number"
+                  min="13"
+                  max="120"
+                  step="1"
+                  className="field-input"
+                  aria-describedby="privateDetailsHelp"
+                  {...register("age")}
+                />
+              </Field>
+            </div>
+            <p id="privateDetailsHelp" className="mt-2 text-xs text-muted-foreground">
+              Gender and age are private and visible only to you.
+            </p>
+            <div className="mt-4">
+              <Field
+                label="Bio"
+                htmlFor="bio"
+                {...(errors.bio?.message ? { error: errors.bio.message } : {})}
+              >
+                <textarea
+                  id="bio"
+                  rows={4}
+                  maxLength={1000}
+                  className="field-input resize-y"
+                  placeholder="Tell brands about your content and audience."
+                  {...register("bio")}
+                />
+              </Field>
+            </div>
+          </Panel>
 
-        <Panel title="Content categories & audience">
-          <fieldset>
-            <legend className="mb-3 text-sm font-semibold">Select your content categories</legend>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {NICHES.map((niche) => (
-                <label
-                  key={niche}
-                  className="flex items-center gap-2 text-sm"
-                  htmlFor={`niche-${niche}`}
+          <Panel title="Social media">
+            <div className="grid gap-4 sm:grid-cols-3">
+              {(["tiktok", "instagram", "youtube"] as const).map((platform) => (
+                <Field
+                  key={platform}
+                  label={
+                    {
+                      tiktok: "TikTok",
+                      instagram: "Instagram",
+                      youtube: "YouTube",
+                    }[platform]
+                  }
+                  htmlFor={platform}
+                  {...(errors[platform]?.message ? { error: errors[platform].message } : {})}
                 >
                   <input
-                    id={`niche-${niche}`}
-                    type="checkbox"
-                    value={niche}
-                    className="accent-primary"
-                    {...register("niches")}
+                    id={platform}
+                    type="url"
+                    placeholder="https://"
+                    className="field-input"
+                    {...register(platform)}
                   />
-                  {niche}
-                </label>
+                </Field>
               ))}
             </div>
-            {errors.niches?.message && (
-              <p className="mt-2 text-xs text-destructive" role="alert">
-                {errors.niches.message}
+          </Panel>
+
+          <Panel title="Content categories & audience">
+            <fieldset>
+              <legend className="mb-3 text-sm font-semibold">Select your content categories</legend>
+              <input
+                type="search"
+                aria-label="Search content categories"
+                placeholder="Search categories..."
+                value={nicheSearch}
+                onChange={(event) => setNicheSearch(event.target.value)}
+                className="field-input mb-3"
+              />
+              <div className="grid max-h-72 gap-2 overflow-y-auto rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleNiches.map((niche) => (
+                  <label
+                    key={niche}
+                    className="flex items-center gap-2 text-sm"
+                    htmlFor={`niche-${niche}`}
+                  >
+                    <input
+                      id={`niche-${niche}`}
+                      type="checkbox"
+                      value={niche}
+                      className="accent-primary"
+                      checked={selectedNiches.includes(niche)}
+                      onChange={(event) => {
+                        const nextNiches = event.target.checked
+                          ? [...selectedNiches, niche]
+                          : selectedNiches.filter((selected) => selected !== niche);
+                        setValue("niches", nextNiches, { shouldDirty: true, shouldValidate: true });
+                      }}
+                    />
+                    {niche}
+                  </label>
+                ))}
+              </div>
+              {errors.niches?.message && (
+                <p className="mt-2 text-xs text-destructive" role="alert">
+                  {errors.niches.message}
+                </p>
+              )}
+              {selectedNiches.includes("Other") && (
+                <div className="mt-4">
+                  <Field
+                    label="Specify your content category"
+                    htmlFor="otherNiche"
+                    {...(errors.otherNiche?.message ? { error: errors.otherNiche.message } : {})}
+                  >
+                    <input
+                      id="otherNiche"
+                      maxLength={80}
+                      className="field-input"
+                      placeholder="Describe your niche"
+                      {...register("otherNiche")}
+                    />
+                  </Field>
+                </div>
+              )}
+            </fieldset>
+            <div className="mt-5 grid gap-4 sm:grid-cols-3">
+              <Field
+                label="Total Followers"
+                htmlFor="followers"
+                {...(errors.followers?.message ? { error: errors.followers.message } : {})}
+              >
+                <input
+                  id="followers"
+                  type="number"
+                  min="0"
+                  className="field-input"
+                  {...register("followers")}
+                />
+              </Field>
+              <Field
+                label="Avg. views"
+                htmlFor="avgViews"
+                {...(errors.avgViews?.message ? { error: errors.avgViews.message } : {})}
+              >
+                <input
+                  id="avgViews"
+                  type="number"
+                  min="0"
+                  className="field-input"
+                  {...register("avgViews")}
+                />
+              </Field>
+              <Field
+                label="Engagement %"
+                htmlFor="engagementRate"
+                {...(errors.engagementRate?.message
+                  ? { error: errors.engagementRate.message }
+                  : {})}
+              >
+                <input
+                  id="engagementRate"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  className="field-input"
+                  {...register("engagementRate")}
+                />
+              </Field>
+            </div>
+          </Panel>
+
+          <Panel title="Featured work">
+            <div className="space-y-4">
+              {videoFields.fields.map((field, index) => (
+                <div
+                  key={field.id}
+                  className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row"
+                >
+                  <div className="min-w-0 flex-1">
+                    <Field
+                      label={`Video ${index + 1} URL`}
+                      htmlFor={`featuredVideos.${index}.url`}
+                      {...(errors.featuredVideos?.[index]?.url?.message
+                        ? { error: errors.featuredVideos[index]?.url?.message }
+                        : {})}
+                    >
+                      <input
+                        id={`featuredVideos.${index}.url`}
+                        type="url"
+                        placeholder="https://"
+                        className="field-input"
+                        {...register(`featuredVideos.${index}.url`)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-outline py-2"
+                      aria-label={`Move video ${index + 1} up`}
+                      disabled={index === 0}
+                      onClick={() => videoFields.move(index, index - 1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline py-2"
+                      aria-label={`Move video ${index + 1} down`}
+                      disabled={index === videoFields.fields.length - 1}
+                      onClick={() => videoFields.move(index, index + 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline py-2"
+                      onClick={() => videoFields.remove(index)}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {videoFields.fields.length < 3 && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => videoFields.append({ url: "" })}
+                >
+                  Add featured video
+                </button>
+              )}
+              <p className="text-sm text-muted-foreground">
+                Add TikTok videos, Instagram Reels or video posts, YouTube videos, or Shorts. Links
+                display in this order on your profile.
               </p>
-            )}
-          </fieldset>
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
-            <Field
-              label="Total Followers"
-              htmlFor="followers"
-              {...(errors.followers?.message ? { error: errors.followers.message } : {})}
-            >
-              <input
-                id="followers"
-                type="number"
-                min="0"
-                className="field-input"
-                {...register("followers")}
-              />
-            </Field>
-            <Field
-              label="Avg. views"
-              htmlFor="avgViews"
-              {...(errors.avgViews?.message ? { error: errors.avgViews.message } : {})}
-            >
-              <input
-                id="avgViews"
-                type="number"
-                min="0"
-                className="field-input"
-                {...register("avgViews")}
-              />
-            </Field>
-            <Field
-              label="Engagement %"
-              htmlFor="engagementRate"
-              {...(errors.engagementRate?.message ? { error: errors.engagementRate.message } : {})}
-            >
-              <input
-                id="engagementRate"
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                className="field-input"
-                {...register("engagementRate")}
-              />
-            </Field>
-          </div>
-        </Panel>
+              {videoFields.fields.some((_, index) => {
+                const url = values.featuredVideos[index]?.url;
+                return Boolean(url && parseFeaturedVideoUrl(url));
+              }) && (
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {values.featuredVideos.flatMap(({ url }, index) => {
+                    const video = parseFeaturedVideoUrl(url);
+                    return video ? (
+                      <FeaturedVideoCard key={`${video.url}-${index}`} url={video.url} />
+                    ) : (
+                      []
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </Panel>
 
-        <Panel title="Portfolio & rate">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Portfolio link"
-              htmlFor="portfolioUrl"
-              {...(errors.portfolioUrl?.message ? { error: errors.portfolioUrl.message } : {})}
-            >
-              <input
-                id="portfolioUrl"
-                type="url"
-                className="field-input"
-                {...register("portfolioUrl")}
-              />
-            </Field>
-            <Field
-              label="Asking rate (USD per post)"
-              htmlFor="askingRateUsd"
-              {...(errors.askingRateUsd?.message ? { error: errors.askingRateUsd.message } : {})}
-            >
-              <input
-                id="askingRateUsd"
-                type="number"
-                min="0"
-                className="field-input"
-                {...register("askingRateUsd")}
-              />
-            </Field>
-          </div>
-        </Panel>
+          <Panel title="Portfolio & rate">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Portfolio link"
+                htmlFor="portfolioUrl"
+                {...(errors.portfolioUrl?.message ? { error: errors.portfolioUrl.message } : {})}
+              >
+                <input
+                  id="portfolioUrl"
+                  type="url"
+                  className="field-input"
+                  {...register("portfolioUrl")}
+                />
+              </Field>
+              <Field
+                label="Asking rate (USD per post)"
+                htmlFor="askingRateUsd"
+                {...(errors.askingRateUsd?.message ? { error: errors.askingRateUsd.message } : {})}
+              >
+                <input
+                  id="askingRateUsd"
+                  type="number"
+                  min="0"
+                  className="field-input"
+                  {...register("askingRateUsd")}
+                />
+              </Field>
+            </div>
+          </Panel>
 
-        <div className="flex flex-wrap gap-3">
-          <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-            {isSubmitting ? "Saving changes..." : "Save Changes"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline"
-            disabled={isSubmitting}
-            onClick={() => {
-              reset(getProfileFormValues(savedProfile));
-              setSelectedAvatar(null);
-              setAvatarRemoved(false);
-              setIsEditing(false);
-              setMessage("");
-            }}
-          >
-            Cancel
-          </button>
-        </div>
-      </form>
+          <div className="flex flex-wrap gap-3">
+            <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+              {isSubmitting ? "Saving changes..." : "Save Changes"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={isSubmitting}
+              onClick={() => {
+                reset(getProfileFormValues(savedProfile));
+                setSelectedAvatar(null);
+                setAvatarRemoved(false);
+                setIsEditing(false);
+                void navigate({ to: "/creator", search: { edit: false }, replace: true });
+                setMessage("");
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
       )}
     </DashboardShell>
   );
@@ -705,13 +840,16 @@ function getProfileFormValues(profile: ReturnType<typeof Route.useLoaderData>): 
   return {
     displayName: profile.displayName,
     bio: profile.bio,
-    location: profile.location,
+    city: profile.city,
+    country: profile.country,
     gender: profile.gender,
     age: profile.age,
     tiktok: profile.socials.tiktok,
     instagram: profile.socials.instagram,
     youtube: profile.socials.youtube,
     niches: profile.niches,
+    otherNiche: profile.otherNiche,
+    featuredVideos: profile.featuredVideos.map((url: string) => ({ url })),
     followers: profile.metrics.followers,
     avgViews: profile.metrics.avgViews,
     engagementRate: profile.metrics.engagementRate,
