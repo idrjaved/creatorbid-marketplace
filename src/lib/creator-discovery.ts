@@ -4,7 +4,7 @@ import { getNicheFilterValues, NICHES, PLATFORMS } from "./types";
 export const CREATOR_DISCOVERY_PAGE_SIZE = 24;
 export const CREATOR_DISCOVERY_MAX_PAGE = 40;
 
-/** Only columns that brands can already read for public creator profiles; never private fields. */
+/** Approved public columns returned by the secure database functions; never private fields. */
 export const CREATOR_DISCOVERY_COLUMNS =
   "id, display_name, bio, tiktok, instagram, youtube, niche, other_niche, followers, avg_views, engagement_rate, asking_rate_usd, avatar_path, location_city, location_country, location_legacy";
 
@@ -28,6 +28,7 @@ export type CreatorDiscoverySearch = {
 };
 
 export type CreatorDiscoveryRow = {
+  total_count?: number | string;
   id: string;
   display_name: string | null;
   bio: string | null;
@@ -45,12 +46,6 @@ export type CreatorDiscoveryRow = {
   location_country: string | null;
   location_legacy: string | null;
 };
-
-export type FilterOp =
-  | { type: "gte" | "lte"; column: string; value: number }
-  | { type: "eq" | "ilike"; column: string; value: string }
-  | { type: "notEmpty"; column: string }
-  | { type: "or"; expression: string };
 
 function text(value: unknown, max = 100): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -102,59 +97,24 @@ export function parseCreatorDiscoverySearch(
   return result;
 }
 
-/** Escapes LIKE wildcards so user text is matched literally. */
-export function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
-}
-
-/** Keeps only characters that are safe inside a PostgREST or() expression. */
-export function toKeyword(value: string): string {
-  return value
-    .replace(/[^\p{L}\p{N} .'@-]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 60);
-}
-
-/** Describes the database filters for a search; the page applies them to a Supabase query. */
-export function getCreatorDiscoveryFilters(search: CreatorDiscoverySearch): FilterOp[] {
-  const ops: FilterOp[] = [];
-  if (search.country) ops.push({ type: "eq", column: "location_country", value: search.country });
-  if (search.city)
-    ops.push({ type: "ilike", column: "location_city", value: `%${escapeLike(search.city)}%` });
-  if (search.platform) {
-    const column = PLATFORM_COLUMNS[search.platform as keyof typeof PLATFORM_COLUMNS];
-    if (column) ops.push({ type: "notEmpty", column });
-  }
-  if (search.niche) {
-    const clauses = getNicheFilterValues(search.niche)
-      .map((value) =>
-        value
-          .split(/[^\p{L}\p{N}]+/u)
-          .filter(Boolean)
-          .join("*"),
-      )
-      .filter(Boolean)
-      .map((pattern) => `niche.ilike.*${pattern}*`);
-    if (clauses.length) ops.push({ type: "or", expression: clauses.join(",") });
-  }
-  const keyword = search.q ? toKeyword(search.q) : "";
-  if (keyword) {
-    ops.push({
-      type: "or",
-      expression: `display_name.ilike.*${keyword}*,bio.ilike.*${keyword}*,instagram.ilike.*${keyword}*,tiktok.ilike.*${keyword}*,youtube.ilike.*${keyword}*`,
-    });
-  }
-  const ranges = [
-    ["followers", search.minFollowers, search.maxFollowers],
-    ["engagement_rate", search.minEngagement, search.maxEngagement],
-    ["asking_rate_usd", search.minRate, search.maxRate],
-  ] as const;
-  for (const [column, min, max] of ranges) {
-    if (min !== undefined) ops.push({ type: "gte", column, value: min });
-    if (max !== undefined) ops.push({ type: "lte", column, value: max });
-  }
-  return ops;
+/** Arguments for the server-side `search_creator_directory` function. */
+export function getCreatorDirectoryArgs(search: CreatorDiscoverySearch) {
+  const { from } = getCreatorDiscoveryRange(search.page);
+  return {
+    p_q: search.q ?? null,
+    p_country: search.country ?? null,
+    p_city: search.city ?? null,
+    p_niche_patterns: search.niche ? getNicheFilterValues(search.niche) : null,
+    p_platform: search.platform ?? null,
+    p_min_followers: search.minFollowers ?? null,
+    p_max_followers: search.maxFollowers ?? null,
+    p_min_engagement: search.minEngagement ?? null,
+    p_max_engagement: search.maxEngagement ?? null,
+    p_min_rate: search.minRate ?? null,
+    p_max_rate: search.maxRate ?? null,
+    p_limit: CREATOR_DISCOVERY_PAGE_SIZE,
+    p_offset: from,
+  };
 }
 
 export function getCreatorDiscoveryRange(page = 1): { from: number; to: number } {

@@ -9,13 +9,11 @@ import {
 import { COUNTRIES, formatCreatorLocation, parseLegacyLocation } from "@/lib/country-options";
 import { CREATOR_AVATAR_BUCKET } from "@/lib/creator-profile";
 import {
-  CREATOR_DISCOVERY_COLUMNS,
   CREATOR_DISCOVERY_PLATFORMS,
   formatCompactNumber,
   formatEngagement,
   formatRate,
-  getCreatorDiscoveryFilters,
-  getCreatorDiscoveryRange,
+  getCreatorDirectoryArgs,
   getCreatorDiscoveryTotalPages,
   getCreatorPlatforms,
   parseCreatorDiscoverySearch,
@@ -45,22 +43,7 @@ export const Route = createFileRoute("/discover")({
 });
 
 async function searchCreators(search: CreatorDiscoverySearch) {
-  let query = supabase
-    .from("creator_profiles")
-    .select(CREATOR_DISCOVERY_COLUMNS, { count: "exact" });
-  for (const op of getCreatorDiscoveryFilters(search)) {
-    if (op.type === "gte") query = query.gte(op.column, op.value);
-    else if (op.type === "lte") query = query.lte(op.column, op.value);
-    else if (op.type === "eq") query = query.eq(op.column, op.value);
-    else if (op.type === "ilike") query = query.ilike(op.column, op.value);
-    else if (op.type === "notEmpty") query = query.not(op.column, "is", null).neq(op.column, "");
-    else if (op.type === "or") query = query.or(op.expression);
-  }
-  const { from, to } = getCreatorDiscoveryRange(search.page);
-  return query
-    .order("followers", { ascending: false, nullsFirst: false })
-    .order("id")
-    .range(from, to);
+  return supabase.rpc("search_creator_directory", getCreatorDirectoryArgs(search));
 }
 
 function creatorLocation(creator: CreatorDiscoveryRow): string {
@@ -92,15 +75,21 @@ function DiscoverCreators() {
     let active = true;
     setLoading(true);
     setError("");
-    void searchCreators(search).then(({ data, count, error: queryError }) => {
+    void searchCreators(search).then(({ data, error: queryError }) => {
       if (!active) return;
       if (queryError) {
-        setError("Could not load creators. Please try again.");
+        const missing = queryError.code === "PGRST202" || queryError.code === "42883";
+        setError(
+          missing
+            ? "Creator discovery is not enabled in this environment yet. The search_creator_directory database function has not been installed."
+            : "Could not load creators. Please try again.",
+        );
         setCreators([]);
         setTotal(0);
       } else {
-        setCreators((data ?? []) as unknown as CreatorDiscoveryRow[]);
-        setTotal(count ?? 0);
+        const rows = (data ?? []) as unknown as CreatorDiscoveryRow[];
+        setCreators(rows);
+        setTotal(Number(rows[0]?.total_count ?? 0));
       }
       setLoading(false);
     });

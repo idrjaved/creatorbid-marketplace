@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   CREATOR_DISCOVERY_COLUMNS,
-  escapeLike,
-  getCreatorDiscoveryFilters,
+  getCreatorDirectoryArgs,
   getCreatorDiscoveryRange,
   getCreatorDiscoveryTotalPages,
   getCreatorPlatforms,
   parseCreatorDiscoverySearch,
-  toKeyword,
 } from "./creator-discovery";
 
 describe("parseCreatorDiscoverySearch", () => {
@@ -47,33 +45,33 @@ describe("parseCreatorDiscoverySearch", () => {
   });
 });
 
-describe("getCreatorDiscoveryFilters", () => {
-  it("builds database filters for every supported criterion", () => {
-    const ops = getCreatorDiscoveryFilters({
-      country: "United Kingdom",
-      city: "Lon_don",
-      platform: "YouTube",
-      minFollowers: 1000,
-      maxEngagement: 9,
-      minRate: 50,
+describe("getCreatorDirectoryArgs", () => {
+  it("maps filters to server function arguments with null defaults", () => {
+    expect(getCreatorDirectoryArgs({})).toMatchObject({
+      p_q: null,
+      p_niche_patterns: null,
+      p_limit: 24,
+      p_offset: 0,
     });
-    expect(ops).toContainEqual({ type: "eq", column: "location_country", value: "United Kingdom" });
-    expect(ops).toContainEqual({ type: "ilike", column: "location_city", value: "%Lon\\_don%" });
-    expect(ops).toContainEqual({ type: "notEmpty", column: "youtube" });
-    expect(ops).toContainEqual({ type: "gte", column: "followers", value: 1000 });
-    expect(ops).toContainEqual({ type: "lte", column: "engagement_rate", value: 9 });
-    expect(ops).toContainEqual({ type: "gte", column: "asking_rate_usd", value: 50 });
+    const args = getCreatorDirectoryArgs({
+      country: "United Kingdom",
+      platform: "YouTube",
+      niche: "Technology",
+      minFollowers: 1000,
+      maxRate: 50,
+      page: 2,
+    });
+    expect(args).toMatchObject({
+      p_country: "United Kingdom",
+      p_platform: "YouTube",
+      p_min_followers: 1000,
+      p_max_rate: 50,
+      p_offset: 24,
+    });
+    expect(args.p_niche_patterns).toEqual(["Technology", "Tech"]);
   });
-  it("matches legacy niche names and strips unsafe keyword characters", () => {
-    const [niche] = getCreatorDiscoveryFilters({ niche: "Technology" });
-    expect(niche).toMatchObject({ type: "or" });
-    expect((niche as { expression: string }).expression).toContain("niche.ilike.*Tech*");
-    const [amp] = getCreatorDiscoveryFilters({ niche: "Beauty & Skincare" });
-    expect((amp as { expression: string }).expression).toContain("niche.ilike.*Beauty*Skincare*");
-    const [keyword] = getCreatorDiscoveryFilters({ q: "a),id.eq.1,(b" });
-    expect((keyword as { expression: string }).expression).not.toMatch(/\),id\.eq/);
-    expect(toKeyword('x,y(z)"*%')).toBe("x y z");
-    expect(escapeLike("50%_\\")).toBe("50\\%\\_\\\\");
+  it("includes legacy niche names", () => {
+    expect(getCreatorDirectoryArgs({ niche: "Technology" }).p_niche_patterns).toContain("Tech");
   });
   it("selects no private columns", () => {
     const columns = CREATOR_DISCOVERY_COLUMNS.split(",").map((c) => c.trim());
