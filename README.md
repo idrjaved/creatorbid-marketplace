@@ -77,6 +77,17 @@ public creator profile table, restricts campaign updates to the owning brand, an
 trigger that rejects bid inserts unless the campaign is open. It preserves current campaigns,
 bids, and conversations.
 
+### Enable Creator Discovery (preview, not applied automatically)
+
+Apply [`20261028150000_creator_discovery_foundation.sql`](./supabase/migrations/20261028150000_creator_discovery_foundation.sql)
+once in the Supabase SQL Editor of a **preview/staging** project first. It is additive: it creates
+`discovery_*` tables, `brand_shortlists`, `brand_shortlist_items`, and brand-only RPCs
+(`search_discovery_creators`, `get_discovery_creator`), and does not alter existing tables. The
+discovery tables have no direct grants; brands read them only through the RPCs. A manual rollback is in
+[`supabase/rollbacks/`](./supabase/rollbacks/). To preview the UI, optionally run
+[`supabase/seed/discovery_demo_creators.sql`](./supabase/seed/discovery_demo_creators.sql), which adds
+fictional profiles flagged `is_demo = true`. Do not run the seed in production.
+
 ### Enable campaign publisher names
 
 Campaign creation stores the authenticated brand user ID in `campaigns.brand_id`, and the brand profile upsert stores that same ID in `brand_profiles.id`. Profile names use the `company_name` column. The app reads this association from the authenticated-only `campaign_brand_names` view.
