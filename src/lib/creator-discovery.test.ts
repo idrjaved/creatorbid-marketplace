@@ -68,6 +68,8 @@ describe("getCreatorDiscoveryFilters", () => {
     const [niche] = getCreatorDiscoveryFilters({ niche: "Technology" });
     expect(niche).toMatchObject({ type: "or" });
     expect((niche as { expression: string }).expression).toContain("niche.ilike.*Tech*");
+    const [amp] = getCreatorDiscoveryFilters({ niche: "Beauty & Skincare" });
+    expect((amp as { expression: string }).expression).toContain("niche.ilike.*Beauty*Skincare*");
     const [keyword] = getCreatorDiscoveryFilters({ q: "a),id.eq.1,(b" });
     expect((keyword as { expression: string }).expression).not.toMatch(/\),id\.eq/);
     expect(toKeyword('x,y(z)"*%')).toBe("x y z");

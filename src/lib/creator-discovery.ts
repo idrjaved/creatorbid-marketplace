@@ -128,9 +128,14 @@ export function getCreatorDiscoveryFilters(search: CreatorDiscoverySearch): Filt
   }
   if (search.niche) {
     const clauses = getNicheFilterValues(search.niche)
-      .map(toKeyword)
+      .map((value) =>
+        value
+          .split(/[^\p{L}\p{N}]+/u)
+          .filter(Boolean)
+          .join("*"),
+      )
       .filter(Boolean)
-      .map((value) => `niche.ilike.*${value}*`);
+      .map((pattern) => `niche.ilike.*${pattern}*`);
     if (clauses.length) ops.push({ type: "or", expression: clauses.join(",") });
   }
   const keyword = search.q ? toKeyword(search.q) : "";
