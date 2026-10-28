@@ -19,6 +19,7 @@ const profile = {
   bio: "Food and travel creator.",
   location: "London",
   niches: ["Food" as const],
+  otherNiche: "",
   socials: {
     tiktok: "javascript:alert(1)",
     instagram: "https://instagram.com/taylor",
@@ -26,6 +27,7 @@ const profile = {
   },
   metrics: { followers: 1200, avgViews: 900, engagementRate: 4.5 },
   portfolio: [{ title: "Portfolio", url: "https://example.com/work" }],
+  featuredVideos: [],
   askingRateUsd: 100,
 };
 
@@ -79,9 +81,7 @@ describe("CreatorProfileOverview", () => {
     expect(
       featuredWork!.compareDocumentPosition(collaboration!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      screen.getByText(/Featured videos and work samples aren't supported yet/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Your best work will shine here")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /applications/i })).toHaveLength(2);
   });
 

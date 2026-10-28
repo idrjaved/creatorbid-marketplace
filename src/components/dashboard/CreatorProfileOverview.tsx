@@ -11,6 +11,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { Panel } from "./DashboardShell";
+import { FeaturedVideoCard } from "./FeaturedVideoCard";
 import { safeExternalUrl } from "@/lib/utils";
 import type { Niche } from "@/lib/types";
 
@@ -20,9 +21,11 @@ type CreatorProfileSummary = {
   bio: string;
   location: string;
   niches: Niche[];
+  otherNiche: string;
   socials: { tiktok: string; instagram: string; youtube: string };
   metrics: { followers: number; avgViews: number; engagementRate: number };
   portfolio: { title: string; url: string }[];
+  featuredVideos: string[];
   askingRateUsd: number;
 };
 
@@ -63,6 +66,10 @@ export function CreatorProfileOverview({
       Icon: DollarSign,
     },
   ];
+  const categories = [
+    ...profile.niches,
+    ...(profile.otherNiche ? [profile.otherNiche] : []),
+  ];
 
   return (
     <div className="space-y-6">
@@ -93,8 +100,8 @@ export function CreatorProfileOverview({
               {profile.location || "Location not added"}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {profile.niches.length > 0 ? (
-                profile.niches.map((niche) => (
+              {categories.length > 0 ? (
+                categories.map((niche) => (
                   <span
                     key={niche}
                     className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground"
@@ -155,14 +162,21 @@ export function CreatorProfileOverview({
       </Panel>
 
       <Panel title="Featured work">
-        <div className="rounded-xl border border-dashed bg-secondary/50 px-5 py-8 text-center">
-          <BriefcaseBusiness aria-hidden="true" className="mx-auto size-8 text-primary" />
-          <h3 className="mt-3 font-semibold">Your best work will shine here</h3>
-          <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">
-            Featured videos and work samples aren&apos;t supported yet. Your portfolio link, if
-            available, is above.
-          </p>
-        </div>
+        {profile.featuredVideos.length > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {profile.featuredVideos.slice(0, 3).map((url) => (
+              <FeaturedVideoCard key={url} url={url} />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed bg-secondary/50 px-5 py-8 text-center">
+            <BriefcaseBusiness aria-hidden="true" className="mx-auto size-8 text-primary" />
+            <h3 className="mt-3 font-semibold">Your best work will shine here</h3>
+            <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">
+              Add up to three TikTok, Instagram, or YouTube videos or Shorts from Edit Profile.
+            </p>
+          </div>
+        )}
       </Panel>
 
       <Panel title="Collaboration overview">

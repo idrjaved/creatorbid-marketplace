@@ -5,6 +5,7 @@ import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { filterMarketplaceCampaigns } from "@/lib/campaign-search";
 import { attachCampaignBrandNames } from "@/lib/campaign-brands";
 import { supabase } from "@/lib/supabase";
+import { NICHES, PLATFORMS } from "@/lib/types";
 
 type CampaignRecord = {
   id: string;
@@ -55,10 +56,6 @@ function CampaignMarketplace() {
       }),
     [campaigns, maxBudget, minBudget, niche, platform, query],
   );
-  const platforms = Array.from(new Set(campaigns.map((campaign) => campaign.platform))).sort();
-  const niches = Array.from(
-    new Set(campaigns.flatMap((campaign) => (campaign.niche ? [campaign.niche] : []))),
-  ).sort();
   const hasFilters = Boolean(query || platform || niche || minBudget || maxBudget);
 
   useEffect(() => {
@@ -268,7 +265,7 @@ function CampaignMarketplace() {
                   className="field-input"
                 >
                   <option value="">All platforms</option>
-                  {platforms.map((value) => (
+                  {PLATFORMS.map((value) => (
                     <option key={value} value={value}>
                       {value}
                     </option>
@@ -286,7 +283,7 @@ function CampaignMarketplace() {
                   className="field-input"
                 >
                   <option value="">All categories</option>
-                  {niches.map((value) => (
+                  {NICHES.map((value) => (
                     <option key={value} value={value}>
                       {value}
                     </option>

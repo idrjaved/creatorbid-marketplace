@@ -1,5 +1,8 @@
 import type { z } from "zod";
+import { parseFeaturedVideoUrl } from "./featured-videos";
 import { creatorProfileSchema } from "./schemas";
+import { normalizeCountry } from "./country-options";
+import { normalizeNiche } from "./types";
 
 export const CREATOR_AVATAR_BUCKET = "creator-avatars";
 export const CREATOR_AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024;
@@ -37,7 +40,15 @@ export function getCreatorProfileUpdate(
     tiktok: values.tiktok,
     instagram: values.instagram,
     youtube: values.youtube,
-    niche: values.niches.join(", "),
+    niche: values.niches.map(normalizeNiche).join(", "),
+    other_niche: values.niches.includes("Other") ? values.otherNiche.trim() : null,
+    location_city: values.city.trim() || null,
+    location_country: normalizeCountry(values.country) || null,
+    featured_videos: values.featuredVideos.flatMap(({ url }) => {
+      if (!url.trim()) return [];
+      const video = parseFeaturedVideoUrl(url);
+      return video ? [video.url] : [];
+    }),
     followers: Number(values.followers),
     avg_views: Number(values.avgViews),
     engagement_rate: Number(values.engagementRate),

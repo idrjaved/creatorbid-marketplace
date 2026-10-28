@@ -1,12 +1,15 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useFieldArray, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { DashboardShell, Panel } from "@/components/dashboard/DashboardShell";
 import { CreatorProfileOverview } from "@/components/dashboard/CreatorProfileOverview";
+import { FeaturedVideoCard } from "@/components/dashboard/FeaturedVideoCard";
 import { ProfileCompletion } from "@/components/dashboard/ProfileCompletion";
 import { Field } from "@/components/forms/Field";
+import { COUNTRIES, formatCreatorLocation, normalizeCountry, parseLegacyLocation } from "@/lib/country-options";
+import { parseFeaturedVideoUrl } from "@/lib/featured-videos";
 import {
   CREATOR_AVATAR_BUCKET,
   getCreatorAvatarError,
@@ -16,7 +19,7 @@ import {
 } from "@/lib/creator-profile";
 import { supabase } from "@/lib/supabase";
 import { creatorProfileSchema } from "@/lib/schemas";
-import { NICHES } from "@/lib/types";
+import { NICHES, normalizeNiche } from "@/lib/types";
 import type { Niche } from "@/lib/types";
 
 export const Route = createFileRoute("/creator")({
@@ -71,7 +74,26 @@ export const Route = createFileRoute("/creator")({
     const niches = (data?.niche ?? "")
       .split(",")
       .map((niche: string) => niche.trim())
-      .filter((niche: string): niche is Niche => NICHES.includes(niche as Niche));
+      .map(normalizeNiche)
+      .filter(
+        (niche: string): niche is Niche => NICHES.includes(niche as (typeof NICHES)[number]),
+      );
+    const legacyLocation =
+      data?.location_legacy ||
+      (typeof user.user_metadata?.["location"] === "string" ? user.user_metadata["location"] : "");
+    const parsedLocation = parseLegacyLocation(legacyLocation);
+    const locationCity = data?.location_city ?? parsedLocation.city;
+    const locationCountry =
+      normalizeCountry(data?.location_country ?? parsedLocation.country) || "";
+    const featuredVideos = Array.isArray(data?.featured_videos)
+      ? data.featured_videos
+          .filter((url: unknown): url is string => typeof url === "string")
+          .flatMap((url: string) => {
+            const video = parseFeaturedVideoUrl(url);
+            return video ? [video.url] : [];
+          })
+          .slice(0, 3)
+      : [];
 
     return {
       id: user.id,
@@ -81,8 +103,9 @@ export const Route = createFileRoute("/creator")({
         ? supabase.storage.from(CREATOR_AVATAR_BUCKET).getPublicUrl(data.avatar_path).data.publicUrl
         : null,
       bio: typeof user.user_metadata?.["bio"] === "string" ? user.user_metadata["bio"] : "",
-      location:
-        typeof user.user_metadata?.["location"] === "string" ? user.user_metadata["location"] : "",
+      city: locationCity,
+      country: locationCountry,
+      location: formatCreatorLocation(locationCity, locationCountry) || legacyLocation,
       gender: privateProfile?.gender ?? "",
       age: privateProfile?.age == null ? "" : String(privateProfile.age),
       socials: {
@@ -91,6 +114,8 @@ export const Route = createFileRoute("/creator")({
         youtube: data?.youtube || "",
       },
       niches,
+      otherNiche: data?.other_niche ?? "",
+      featuredVideos,
       metrics: {
         followers: data?.followers ?? 0,
         avgViews: data?.avg_views ?? 0,
@@ -139,17 +164,26 @@ function CreatorDashboard() {
   const [selectedAvatar, setSelectedAvatar] = useState<File | null>(null);
   const [avatarRemoved, setAvatarRemoved] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [nicheSearch, setNicheSearch] = useState("");
   const {
     register,
     watch,
     handleSubmit,
     reset,
+    control,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<Input>({
     resolver: zodResolver(creatorProfileSchema),
     mode: "onTouched",
     defaultValues: getProfileFormValues(profile),
   });
+  const videoFields = useFieldArray({ control, name: "featuredVideos" });
+  const values = watch();
+  const selectedNiches = values.niches ?? [];
+  const visibleNiches = NICHES.filter((niche) =>
+    niche.toLocaleLowerCase().includes(nicheSearch.trim().toLocaleLowerCase()),
+  );
 
   useEffect(() => {
     if (!selectedAvatar) {
@@ -259,7 +293,11 @@ function CreatorDashboard() {
       avatarPath: nextAvatarPath,
       avatarUrl,
       bio: values.bio.trim(),
-      location: values.location.trim(),
+      city: values.city.trim(),
+      country: normalizeCountry(values.country) || "",
+      location:
+        formatCreatorLocation(values.city, normalizeCountry(values.country) || "") ||
+        values.city.trim(),
       gender: values.gender,
       age: values.age === "" ? "" : String(values.age),
       socials: {
@@ -267,13 +305,18 @@ function CreatorDashboard() {
         instagram: values.instagram,
         youtube: values.youtube,
       },
-      niches: values.niches,
+      niches: values.niches.map(normalizeNiche) as Niche[],
+      otherNiche: values.niches.includes("Other") ? values.otherNiche.trim() : "",
       metrics: {
         followers: Number(values.followers),
         avgViews: Number(values.avgViews),
         engagementRate: Number(values.engagementRate),
       },
       portfolio: values.portfolioUrl ? [{ title: "Portfolio", url: values.portfolioUrl }] : [],
+      featuredVideos: values.featuredVideos.flatMap(({ url }) => {
+        const video = parseFeaturedVideoUrl(url);
+        return video ? [video.url] : [];
+      }),
       askingRateUsd: Number(values.askingRateUsd),
     });
 
@@ -291,7 +334,12 @@ function CreatorDashboard() {
     setAvatarRemoved(false);
 
     const { error: metadataError } = await supabase.auth.updateUser({
-      data: { bio: values.bio.trim(), location: values.location.trim() },
+      data: {
+        bio: values.bio.trim(),
+        location:
+          formatCreatorLocation(values.city, normalizeCountry(values.country) || "") ||
+          values.city.trim(),
+      },
     });
 
     if (metadataError) {
@@ -307,11 +355,10 @@ function CreatorDashboard() {
     setMessage(cleanupMessage || "Creator profile saved successfully.");
   });
 
-  const values = watch();
   const checks = [
     values.displayName,
     values.bio.trim(),
-    values.location.trim(),
+    values.city.trim() || values.country.trim(),
     values.tiktok || values.instagram || values.youtube,
     values.niches.length > 0,
     Number(values.followers) > 0,
@@ -432,23 +479,38 @@ function CreatorDashboard() {
               />
             </Field>
             <Field
-              label="Location"
-              htmlFor="location"
-              {...(errors.location?.message ? { error: errors.location.message } : {})}
+              label="Country"
+              htmlFor="country"
+              {...(errors.country?.message ? { error: errors.country.message } : {})}
             >
               <input
-                id="location"
-                autoComplete="address-level2"
-                placeholder="City, Country"
+                id="country"
+                list="creator-country-options"
+                autoComplete="country-name"
+                placeholder="Search countries..."
                 className="field-input"
-                {...register("location")}
+                {...register("country")}
+              />
+              <datalist id="creator-country-options">
+                {COUNTRIES.map((country) => (
+                  <option key={country} value={country} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="City (optional)" htmlFor="city">
+              <input
+                id="city"
+                autoComplete="address-level2"
+                placeholder="Enter your city"
+                className="field-input"
+                {...register("city")}
               />
             </Field>
             <Field label="Gender (optional)" htmlFor="gender">
               <select id="gender" className="field-input" {...register("gender")}>
                 <option value="">Select an option</option>
-                <option value="woman">Woman</option>
-                <option value="man">Man</option>
+                <option value="woman">Female</option>
+                <option value="man">Male</option>
                 <option value="non_binary">Non-binary</option>
                 <option value="genderqueer">Genderqueer</option>
                 <option value="another_identity">Another gender identity</option>
@@ -523,8 +585,16 @@ function CreatorDashboard() {
         <Panel title="Content categories & audience">
           <fieldset>
             <legend className="mb-3 text-sm font-semibold">Select your content categories</legend>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {NICHES.map((niche) => (
+            <input
+              type="search"
+              aria-label="Search content categories"
+              placeholder="Search categories..."
+              value={nicheSearch}
+              onChange={(event) => setNicheSearch(event.target.value)}
+              className="field-input mb-3"
+            />
+            <div className="grid max-h-72 gap-2 overflow-y-auto rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-3">
+              {visibleNiches.map((niche) => (
                 <label
                   key={niche}
                   className="flex items-center gap-2 text-sm"
@@ -535,7 +605,13 @@ function CreatorDashboard() {
                     type="checkbox"
                     value={niche}
                     className="accent-primary"
-                    {...register("niches")}
+                    checked={selectedNiches.includes(niche)}
+                    onChange={(event) => {
+                      const nextNiches = event.target.checked
+                        ? [...selectedNiches, niche]
+                        : selectedNiches.filter((selected) => selected !== niche);
+                      setValue("niches", nextNiches, { shouldDirty: true, shouldValidate: true });
+                    }}
                   />
                   {niche}
                 </label>
@@ -545,6 +621,23 @@ function CreatorDashboard() {
               <p className="mt-2 text-xs text-destructive" role="alert">
                 {errors.niches.message}
               </p>
+            )}
+            {selectedNiches.includes("Other") && (
+              <div className="mt-4">
+                <Field
+                  label="Specify your content category"
+                  htmlFor="otherNiche"
+                  {...(errors.otherNiche?.message ? { error: errors.otherNiche.message } : {})}
+                >
+                  <input
+                    id="otherNiche"
+                    maxLength={80}
+                    className="field-input"
+                    placeholder="Describe your niche"
+                    {...register("otherNiche")}
+                  />
+                </Field>
+              </div>
             )}
           </fieldset>
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
@@ -589,6 +682,83 @@ function CreatorDashboard() {
                 {...register("engagementRate")}
               />
             </Field>
+          </div>
+        </Panel>
+
+        <Panel title="Featured work">
+          <div className="space-y-4">
+            {videoFields.fields.map((field, index) => (
+              <div key={field.id} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row">
+                <div className="min-w-0 flex-1">
+                  <Field
+                    label={`Video ${index + 1} URL`}
+                    htmlFor={`featuredVideos.${index}.url`}
+                    {...(errors.featuredVideos?.[index]?.url?.message
+                      ? { error: errors.featuredVideos[index]?.url?.message }
+                      : {})}
+                  >
+                    <input
+                      id={`featuredVideos.${index}.url`}
+                      type="url"
+                      placeholder="https://"
+                      className="field-input"
+                      {...register(`featuredVideos.${index}.url`)}
+                    />
+                  </Field>
+                </div>
+                <div className="flex items-end gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-outline py-2"
+                    aria-label={`Move video ${index + 1} up`}
+                    disabled={index === 0}
+                    onClick={() => videoFields.move(index, index - 1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline py-2"
+                    aria-label={`Move video ${index + 1} down`}
+                    disabled={index === videoFields.fields.length - 1}
+                    onClick={() => videoFields.move(index, index + 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline py-2"
+                    onClick={() => videoFields.remove(index)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ))}
+            {videoFields.fields.length < 3 && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => videoFields.append({ url: "" })}
+              >
+                Add featured video
+              </button>
+            )}
+            <p className="text-sm text-muted-foreground">
+              Add TikTok videos, Instagram Reels or video posts, YouTube videos, or Shorts. Links
+              display in this order on your profile.
+            </p>
+            {videoFields.fields.some((_, index) => {
+              const url = values.featuredVideos[index]?.url;
+              return Boolean(url && parseFeaturedVideoUrl(url));
+            }) && (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {values.featuredVideos.flatMap(({ url }, index) => {
+                  const video = parseFeaturedVideoUrl(url);
+                  return video ? <FeaturedVideoCard key={`${video.url}-${index}`} url={video.url} /> : [];
+                })}
+              </div>
+            )}
           </div>
         </Panel>
 
@@ -652,13 +822,16 @@ function getProfileFormValues(profile: ReturnType<typeof Route.useLoaderData>): 
   return {
     displayName: profile.displayName,
     bio: profile.bio,
-    location: profile.location,
+    city: profile.city,
+    country: profile.country,
     gender: profile.gender,
     age: profile.age,
     tiktok: profile.socials.tiktok,
     instagram: profile.socials.instagram,
     youtube: profile.socials.youtube,
     niches: profile.niches,
+    otherNiche: profile.otherNiche,
+    featuredVideos: profile.featuredVideos.map((url: string) => ({ url })),
     followers: profile.metrics.followers,
     avgViews: profile.metrics.avgViews,
     engagementRate: profile.metrics.engagementRate,

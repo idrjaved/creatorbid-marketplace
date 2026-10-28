@@ -1,9 +1,77 @@
 // Domain types. These mirror the planned database tables.
-export const PLATFORMS = ["TikTok", "Instagram", "YouTube"] as const;
+export const PLATFORMS = [
+  "Instagram",
+  "TikTok",
+  "YouTube",
+  "Facebook",
+  "Telegram",
+  "X (Twitter)",
+  "Snapchat",
+] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
-export const NICHES = ["Lifestyle", "Food", "Tech", "Travel", "Beauty", "Fitness", "Gaming", "Finance"] as const;
-export type Niche = (typeof NICHES)[number];
+export const LEGACY_NICHES = ["Tech", "Food", "Beauty", "Fitness", "Finance"] as const;
+
+export const NICHES = [
+  "Lifestyle",
+  "Fashion",
+  "Beauty & Skincare",
+  "Fitness & Wellness",
+  "Food & Cooking",
+  "Travel",
+  "Technology",
+  "Gaming",
+  "Sports",
+  "Football",
+  "Entertainment",
+  "Comedy",
+  "Music",
+  "Dance",
+  "Education",
+  "Business & Finance",
+  "Parenting & Family",
+  "Health & Medical",
+  "Automotive",
+  "Photography",
+  "Art & Design",
+  "Books & Literature",
+  "Movies & TV",
+  "Home & Interior",
+  "DIY & Crafts",
+  "Pets & Animals",
+  "News & Current Affairs",
+  "Science",
+  "Real Estate",
+  "Luxury",
+  "Motivation & Self-Development",
+  "Sustainability",
+  "UGC & Product Reviews",
+  "Other",
+] as const;
+export type Niche = (typeof NICHES)[number] | (typeof LEGACY_NICHES)[number];
+
+const LEGACY_NICHE_ALIASES: Record<(typeof LEGACY_NICHES)[number], Niche> = {
+  Tech: "Technology",
+  Food: "Food & Cooking",
+  Beauty: "Beauty & Skincare",
+  Fitness: "Fitness & Wellness",
+  Finance: "Business & Finance",
+};
+
+export function normalizeNiche(value: string): string {
+  return value in LEGACY_NICHE_ALIASES
+    ? LEGACY_NICHE_ALIASES[value as keyof typeof LEGACY_NICHE_ALIASES]
+    : value;
+}
+
+export function getNicheFilterValues(value: string): string[] {
+  const canonical = normalizeNiche(value);
+  return [canonical, ...LEGACY_NICHES.filter((legacy) => normalizeNiche(legacy) === canonical)];
+}
+
+export function getPlatformFilterValues(value: string): string[] {
+  return value === "X (Twitter)" ? [value, "Twitter", "X"] : [value];
+}
 
 export type UserRole = "brand" | "creator";
 

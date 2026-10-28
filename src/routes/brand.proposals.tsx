@@ -13,6 +13,9 @@ import {
 } from "@/lib/application-tracking";
 import { supabase } from "@/lib/supabase";
 import { canMessageApplication } from "@/lib/messaging";
+import { FeaturedVideoCard } from "@/components/dashboard/FeaturedVideoCard";
+import { formatCreatorLocation, normalizeCountry, parseLegacyLocation } from "@/lib/country-options";
+import { parseFeaturedVideoUrl } from "@/lib/featured-videos";
 
 type Bid = {
   id: string;
@@ -29,6 +32,11 @@ type Bid = {
     youtube: string | null;
     niche: string | null;
     followers: number | null;
+    location_city: string | null;
+    location_country: string | null;
+    location_legacy: string | null;
+    other_niche: string | null;
+    featured_videos: string[] | null;
   } | null;
 };
 
@@ -38,12 +46,29 @@ type Campaign = {
   budget_usd: number;
 };
 
+function getCreatorLocation(profile: NonNullable<Bid["creator_profile"]>): string {
+  const parsed = parseLegacyLocation(profile.location_legacy ?? "");
+  const city = profile.location_city ?? parsed.city;
+  const country = normalizeCountry(profile.location_country ?? parsed.country) || "";
+  return formatCreatorLocation(city, country) || profile.location_legacy || "";
+}
+
+function getCreatorFeaturedVideos(profile: NonNullable<Bid["creator_profile"]>): string[] {
+  return (profile.featured_videos ?? [])
+    .filter((url): url is string => typeof url === "string")
+    .flatMap((url) => {
+      const video = parseFeaturedVideoUrl(url);
+      return video ? [video.url] : [];
+    })
+    .slice(0, 3);
+}
+
 export const Route = createFileRoute("/brand/proposals")({
   ssr: false,
   validateSearch: (search: Record<string, unknown>) => ({
     campaignId:
-      typeof search.campaignId === "string" && search.campaignId.length > 0
-        ? search.campaignId
+      typeof search["campaignId"] === "string" && search["campaignId"].length > 0
+        ? search["campaignId"]
         : undefined,
   }),
   loader: async () => {
@@ -145,7 +170,7 @@ const creatorIds = [...new Set((bidData ?? []).map((bid) => bid.creator_id))];
 const { data: creatorProfiles, error: creatorError } = creatorIds.length
   ? await supabase
       .from("creator_profiles")
-      .select("id, display_name, tiktok, instagram, youtube, niche, followers")
+      .select("id, display_name, tiktok, instagram, youtube, niche, followers, location_city, location_country, location_legacy, other_niche, featured_videos")
       .in("id", creatorIds)
   : { data: [], error: null };
 
@@ -315,8 +340,15 @@ setLoading(false);
 
 {bid.creator_profile && (
   <div className="mt-1 space-y-1 text-sm text-muted-foreground">
+    {getCreatorLocation(bid.creator_profile) && (
+      <p>Location: {getCreatorLocation(bid.creator_profile)}</p>
+    )}
+
     {bid.creator_profile.niche && (
       <p>Niche: {bid.creator_profile.niche}</p>
+    )}
+    {bid.creator_profile.other_niche && (
+      <p>Custom category: {bid.creator_profile.other_niche}</p>
     )}
 
     {bid.creator_profile.followers != null && (
@@ -333,6 +365,13 @@ setLoading(false);
 
     {bid.creator_profile.youtube && (
       <p>YouTube: {bid.creator_profile.youtube}</p>
+    )}
+    {getCreatorFeaturedVideos(bid.creator_profile).length > 0 && (
+      <div className="grid gap-3 pt-2 sm:grid-cols-2">
+        {getCreatorFeaturedVideos(bid.creator_profile).map((url) => (
+          <FeaturedVideoCard key={url} url={url} />
+        ))}
+      </div>
     )}
   </div>
 )}

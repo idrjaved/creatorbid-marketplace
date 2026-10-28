@@ -1,3 +1,5 @@
+import { getNicheFilterValues, getPlatformFilterValues } from "./types";
+
 export type MarketplaceCampaign = {
   title: string;
   description: string | null;
@@ -19,12 +21,14 @@ export function filterMarketplaceCampaigns<T extends MarketplaceCampaign>(
   filters: CampaignSearchFilters,
 ): T[] {
   const query = filters.query.trim().toLowerCase();
+  const platformValues = filters.platform ? getPlatformFilterValues(filters.platform) : [];
+  const nicheValues = filters.niche ? getNicheFilterValues(filters.niche) : [];
 
   return campaigns.filter(
     (campaign) =>
       (!query || `${campaign.title} ${campaign.description ?? ""}`.toLowerCase().includes(query)) &&
-      (!filters.platform || campaign.platform === filters.platform) &&
-      (!filters.niche || campaign.niche === filters.niche) &&
+      (!filters.platform || platformValues.includes(campaign.platform)) &&
+      (!filters.niche || (campaign.niche !== null && nicheValues.includes(campaign.niche))) &&
       (filters.minBudget == null || campaign.budget_usd >= filters.minBudget) &&
       (filters.maxBudget == null || campaign.budget_usd <= filters.maxBudget),
   );
