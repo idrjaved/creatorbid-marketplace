@@ -82,7 +82,7 @@ bids, and conversations.
 After the migrations above, apply
 [`20261028190000_creator_directory_rpc.sql`](./supabase/migrations/20261028190000_creator_directory_rpc.sql)
 once in the Supabase Dashboard SQL Editor. It adds `SECURITY DEFINER` functions
-(`search_creator_directory`, `get_creator_directory_profile`, `is_brand_account`) that let only signed-in
+(`search_creator_directory`, `get_creator_directory_profile`, `creator_directory_is_brand`) that let only signed-in
 brand accounts read approved public creator fields. It grants brands no direct `SELECT` on
 `creator_profiles`, changes no table, grant or RLS policy, never reads `creator_private_profiles`, and is
 safe to rerun. Until it is applied, `/discover` shows a "not enabled" message and creator profile pages keep

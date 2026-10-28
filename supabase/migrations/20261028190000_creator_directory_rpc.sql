@@ -4,8 +4,54 @@
 -- Brands get NO direct SELECT on public.creator_profiles. They call these SECURITY DEFINER functions,
 -- which verify the caller is a signed-in brand and return only approved public columns.
 -- creator_private_profiles (gender, age) is never read.
+--
+-- Security notes: functions run as their owner (the SQL Editor role, normally postgres, which bypasses RLS
+-- on creator_profiles; this is why access is gated inside the function). search_path is empty and every
+-- object is schema-qualified. EXECUTE is revoked from PUBLIC/anon and granted only to authenticated.
+-- Pre-flight checks abort (before any change) if columns are missing or a same-named function that this
+-- migration did not create already exists.
 
-create or replace function public.is_brand_account()
+-- Pre-flight 1: refuse to run if the expected creator_profiles columns are missing.
+do $$
+declare
+  v_missing text;
+begin
+  select string_agg(expected.column_name, ', ')
+  into v_missing
+  from unnest(array[
+    'id', 'display_name', 'bio', 'tiktok', 'instagram', 'youtube', 'niche', 'other_niche',
+    'followers', 'avg_views', 'engagement_rate', 'portfolio_url', 'asking_rate_usd', 'avatar_path',
+    'location_city', 'location_country', 'location_legacy', 'featured_videos'
+  ]) as expected(column_name)
+  where not exists (
+    select 1 from information_schema.columns c
+    where c.table_schema = 'public' and c.table_name = 'creator_profiles'
+      and c.column_name = expected.column_name
+  );
+  if v_missing is not null then
+    raise exception 'public.creator_profiles is missing expected columns: %. Apply the earlier creator profile migrations first.', v_missing;
+  end if;
+end $$;
+
+-- Pre-flight 2: never overwrite a same-named function that this migration did not create.
+-- Functions created here carry the comment 'creatorbid:creator_directory_v1'.
+do $$
+declare
+  v_conflict text;
+begin
+  select string_agg(p.oid::regprocedure::text, ', ')
+  into v_conflict
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.proname in ('creator_directory_is_brand', 'search_creator_directory', 'get_creator_directory_profile')
+    and coalesce(obj_description(p.oid, 'pg_proc'), '') <> 'creatorbid:creator_directory_v1';
+  if v_conflict is not null then
+    raise exception 'Refusing to overwrite existing function(s) not created by this migration: %', v_conflict;
+  end if;
+end $$;
+
+create or replace function public.creator_directory_is_brand()
 returns boolean
 language sql
 stable
@@ -63,7 +109,7 @@ declare
   v_q text := nullif(left(btrim(coalesce(p_q, '')), 60), '');
   v_city text := nullif(left(btrim(coalesce(p_city, '')), 100), '');
 begin
-  if (select auth.uid()) is null or not public.is_brand_account() then
+  if (select auth.uid()) is null or not public.creator_directory_is_brand() then
     raise exception 'Only signed-in brand accounts can search creators' using errcode = '42501';
   end if;
 
@@ -124,7 +170,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if (select auth.uid()) is null or not public.is_brand_account() then
+  if (select auth.uid()) is null or not public.creator_directory_is_brand() then
     raise exception 'Only signed-in brand accounts can view creators' using errcode = '42501';
   end if;
 
@@ -139,14 +185,18 @@ begin
 end;
 $$;
 
-revoke all on function public.is_brand_account() from public, anon;
+comment on function public.creator_directory_is_brand() is 'creatorbid:creator_directory_v1';
+comment on function public.search_creator_directory(text, text, text, text[], text, bigint, bigint, numeric, numeric, numeric, numeric, integer, integer) is 'creatorbid:creator_directory_v1';
+comment on function public.get_creator_directory_profile(uuid) is 'creatorbid:creator_directory_v1';
+
+revoke all on function public.creator_directory_is_brand() from public, anon;
 revoke all on function public.search_creator_directory(text, text, text, text[], text, bigint, bigint, numeric, numeric, numeric, numeric, integer, integer) from public, anon;
 revoke all on function public.get_creator_directory_profile(uuid) from public, anon;
-grant execute on function public.is_brand_account() to authenticated;
+grant execute on function public.creator_directory_is_brand() to authenticated;
 grant execute on function public.search_creator_directory(text, text, text, text[], text, bigint, bigint, numeric, numeric, numeric, numeric, integer, integer) to authenticated;
 grant execute on function public.get_creator_directory_profile(uuid) to authenticated;
 
 -- Rollback:
 --   drop function public.search_creator_directory(text, text, text, text[], text, bigint, bigint, numeric, numeric, numeric, numeric, integer, integer);
 --   drop function public.get_creator_directory_profile(uuid);
---   drop function public.is_brand_account();
+--   drop function public.creator_directory_is_brand();
