@@ -6,6 +6,8 @@ import {
   DashboardShell,
   Panel,
 } from "@/components/dashboard/DashboardShell";
+import { CreatorListControls } from "@/components/creators/CreatorListControls";
+import { useCreatorLists } from "@/hooks/use-creator-lists";
 import { COUNTRIES, formatCreatorLocation, parseLegacyLocation } from "@/lib/country-options";
 import { CREATOR_AVATAR_BUCKET } from "@/lib/creator-profile";
 import {
@@ -70,6 +72,7 @@ function DiscoverCreators() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const lists = useCreatorLists();
 
   useEffect(() => {
     let active = true;
@@ -292,6 +295,7 @@ function DiscoverCreators() {
                     <span>{getCreatorPlatforms(creator).join(" · ") || "No platforms listed"}</span>
                     <span>Self-reported</span>
                   </div>
+                  <CreatorListControls creatorId={creator.id} creatorName={name} lists={lists} />
                 </li>
               );
             })}
