@@ -18,8 +18,9 @@ security definer
 set search_path = pg_catalog, public, auth
 as $$
 begin
-  if auth.uid() is not null and (
-    old.brand_id is distinct from auth.uid()
+  if auth.role() in ('anon', 'authenticated') and (
+    auth.uid() is null
+    or old.brand_id is distinct from auth.uid()
     or new.brand_id is distinct from old.brand_id
     or not exists (
       select 1
@@ -85,6 +86,9 @@ create policy "Restrict campaign updates to owning brands"
         and profiles.role = 'brand'
     )
   );
+
+grant update (title, description, platform, niche, budget_usd, deadline, status)
+  on public.campaigns to authenticated;
 
 create or replace function public.require_open_campaign_for_bid()
 returns trigger

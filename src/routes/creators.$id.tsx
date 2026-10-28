@@ -1,5 +1,15 @@
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
-import { ArrowUpRight, BriefcaseBusiness, DollarSign, Eye, Heart, Instagram, Music2, Users, Youtube } from "lucide-react";
+import {
+  ArrowUpRight,
+  BriefcaseBusiness,
+  DollarSign,
+  Eye,
+  Heart,
+  Instagram,
+  Music2,
+  Users,
+  Youtube,
+} from "lucide-react";
 import {
   BRAND_DASHBOARD_ITEMS,
   DashboardShell,
@@ -48,13 +58,15 @@ export const Route = createFileRoute("/creators/$id")({
     const parsedLocation = parseLegacyLocation(legacyLocation);
     const city = data.location_city ?? parsedLocation.city;
     const country = normalizeCountry(data.location_country ?? parsedLocation.country) || "";
-    const categories = (data.niche ?? "")
+    const categories: string[] = (data.niche ?? "")
       .split(",")
-      .map((category) => normalizeNiche(category.trim()))
+      .map((category: string) => normalizeNiche(category.trim()))
       .filter(Boolean);
-    if (data.other_niche) categories.push(data.other_niche);
-    const videos = (Array.isArray(data.featured_videos) ? data.featured_videos : [])
-      .filter((url): url is string => typeof url === "string")
+    if (typeof data.other_niche === "string" && data.other_niche) {
+      categories.push(data.other_niche);
+    }
+    const videos: string[] = (Array.isArray(data.featured_videos) ? data.featured_videos : [])
+      .filter((url: unknown): url is string => typeof url === "string")
       .flatMap((url) => {
         const video = parseFeaturedVideoUrl(url);
         return video ? [video.url] : [];
@@ -87,16 +99,27 @@ function BrandCreatorProfile() {
     return safeUrl ? [{ label, url: safeUrl, Icon }] : [];
   });
   const metrics = [
-    { label: "Total Followers", value: Number(creator.followers ?? 0).toLocaleString(), Icon: Users },
+    {
+      label: "Total Followers",
+      value: Number(creator.followers ?? 0).toLocaleString(),
+      Icon: Users,
+    },
     { label: "Average Views", value: Number(creator.avg_views ?? 0).toLocaleString(), Icon: Eye },
     { label: "Engagement Rate", value: `${Number(creator.engagement_rate ?? 0)}%`, Icon: Heart },
-    { label: "Rate Per Post", value: `$${Number(creator.asking_rate_usd ?? 0).toLocaleString()}`, Icon: DollarSign },
+    {
+      label: "Rate Per Post",
+      value: `$${Number(creator.asking_rate_usd ?? 0).toLocaleString()}`,
+      Icon: DollarSign,
+    },
   ];
 
   return (
     <DashboardShell title="Creator profile" items={BRAND_DASHBOARD_ITEMS}>
       <div className="space-y-6">
-        <section aria-label="Creator identity" className="rounded-2xl border bg-card p-5 shadow-card sm:p-8">
+        <section
+          aria-label="Creator identity"
+          className="rounded-2xl border bg-card p-5 shadow-card sm:p-8"
+        >
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
             {creator.avatarUrl ? (
               <img src={creator.avatarUrl} alt="" className="size-20 rounded-2xl object-cover" />
@@ -114,7 +137,10 @@ function BrandCreatorProfile() {
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {creator.categories.map((category) => (
-                  <span key={category} className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground">
+                  <span
+                    key={category}
+                    className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground"
+                  >
                     {category}
                   </span>
                 ))}
@@ -168,7 +194,9 @@ function BrandCreatorProfile() {
         <Panel title="Featured work">
           {creator.videos.length ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {creator.videos.map((url: string) => <FeaturedVideoCard key={url} url={url} />)}
+              {creator.videos.map((url: string) => (
+                <FeaturedVideoCard key={url} url={url} />
+              ))}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">No featured videos added.</p>

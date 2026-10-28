@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { supabase } from "@/lib/supabase";
@@ -19,9 +18,7 @@ export const Route = createFileRoute("/campaigns/$id_/bid")({
     return data;
   },
   component: BidPage,
-  notFoundComponent: () => (
-    <p className="p-10 text-center">Campaign not found or closed.</p>
-  ),
+  notFoundComponent: () => <p className="p-10 text-center">Campaign not found or closed.</p>,
   errorComponent: () => (
     <p className="p-10 text-center">This page could not load. Please try again.</p>
   ),
@@ -89,6 +86,8 @@ function BidPage() {
     if (error) {
       if (error.code === "23505") {
         setMessage("You have already submitted a bid for this campaign.");
+      } else if (error.code === "23514") {
+        setMessage("This campaign is no longer accepting bids.");
       } else {
         setMessage(`Could not submit your bid: ${error.message}`);
       }
@@ -115,8 +114,7 @@ function BidPage() {
         <p className="mb-2 text-sm font-semibold text-primary">Campaign proposal</p>
         <h1 className="text-3xl font-semibold sm:text-4xl">Submit a bid</h1>
         <p className="mt-2 text-muted-foreground">
-          {campaign.title} · Campaign budget: $
-          {Number(campaign.budget_usd).toLocaleString()}
+          {campaign.title} · Campaign budget: ${Number(campaign.budget_usd).toLocaleString()}
         </p>
       </div>
 
@@ -157,9 +155,7 @@ function BidPage() {
             className="field-input w-full"
             placeholder="Explain your content idea and why your audience is a good fit."
           />
-          <p className="mt-1 text-xs text-muted-foreground">
-            {pitch.length}/2000 characters
-          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{pitch.length}/2000 characters</p>
         </div>
 
         {message && (
@@ -168,11 +164,7 @@ function BidPage() {
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="btn btn-primary w-full"
-        >
+        <button type="submit" disabled={saving} className="btn btn-primary w-full">
           {saving ? "Submitting..." : "Submit bid"}
         </button>
       </form>

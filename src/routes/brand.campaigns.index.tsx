@@ -70,7 +70,10 @@ function BrandCampaigns() {
 
   async function toggleStatus(campaign: BrandCampaign) {
     const closing = campaign.status === "open";
-    if (closing && !window.confirm("Close this campaign? Creators will no longer be able to submit bids.")) {
+    if (
+      closing &&
+      !window.confirm("Close this campaign? Creators will no longer be able to submit bids.")
+    ) {
       return;
     }
 
@@ -116,7 +119,11 @@ function BrandCampaigns() {
           </Link>
         }
       >
-        {message && <p role="status" className="mb-4 text-sm">{message}</p>}
+        {message && (
+          <p role="status" className="mb-4 text-sm">
+            {message}
+          </p>
+        )}
         {campaigns.length === 0 ? (
           <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
             You haven&apos;t created any campaigns yet.
@@ -144,11 +151,20 @@ function BrandCampaigns() {
                 </div>
                 <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-3">
                   <span>Budget: {formatUsd(campaign.budget_usd)}</span>
-                  <span>Deadline: {campaign.deadline ? formatDate(campaign.deadline) : "Not set"}</span>
-                  <span>{campaign.bidCount} {campaign.bidCount === 1 ? "proposal" : "proposals"}</span>
+                  <span>
+                    Deadline: {campaign.deadline ? formatDate(campaign.deadline) : "Not set"}
+                  </span>
+                  <span>
+                    {campaign.bidCount} {campaign.bidCount === 1 ? "proposal" : "proposals"}
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Link to="/campaigns/$id" params={{ id: campaign.id }} className="btn btn-outline py-2">
+                  <Link
+                    to="/brand/campaigns/$id"
+                    params={{ id: campaign.id }}
+                    search={{ view: true }}
+                    className="btn btn-outline py-2"
+                  >
                     View
                   </Link>
                   <Link

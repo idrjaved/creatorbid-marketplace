@@ -184,9 +184,9 @@ function Proposals() {
     const profileMap = new Map((creatorProfiles ?? []).map((profile) => [profile.id, profile]));
 
     const proposals = (bidData ?? []).map((bid) => ({
-        ...bid,
-        creator_profile: profileMap.get(bid.creator_id) ?? null,
-      })) as Bid[];
+      ...bid,
+      creator_profile: profileMap.get(bid.creator_id) ?? null,
+    })) as Bid[];
     setCampaigns(filterCampaignsWithApplications(visibleCampaigns, proposals));
     setBids(proposals);
     setLoading(false);
@@ -223,10 +223,7 @@ function Proposals() {
   );
 
   return (
-    <DashboardShell
-      title="Proposals"
-      items={BRAND_DASHBOARD_ITEMS}
-    >
+    <DashboardShell title="Proposals" items={BRAND_DASHBOARD_ITEMS}>
       {campaignId && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-2xl font-semibold">
@@ -317,15 +314,13 @@ function Proposals() {
                                 {bid.creator_profile?.display_name ||
                                   `Creator ${bid.creator_id.slice(0, 8)}`}
                               </p>
-                              {bid.creator_profile && (
-                                <Link
-                                  className="text-sm text-primary hover:underline"
-                                  to="/creators/$id"
-                                  params={{ id: bid.creator_id }}
-                                >
-                                  Open creator profile
-                                </Link>
-                              )}
+                              <Link
+                                className="text-sm text-primary hover:underline"
+                                to="/creators/$id"
+                                params={{ id: bid.creator_id }}
+                              >
+                                Open creator profile
+                              </Link>
 
                               {bid.creator_profile && (
                                 <div className="mt-1 space-y-1 text-sm text-muted-foreground">
@@ -346,7 +341,6 @@ function Proposals() {
                                       {Number(bid.creator_profile.followers).toLocaleString()}
                                     </p>
                                   )}
-
                                 </div>
                               )}
                               <p className="text-xs text-muted-foreground">
