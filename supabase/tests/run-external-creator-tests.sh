@@ -24,8 +24,14 @@ for file in \
   tests/creator_directory_fixture.sql \
   migrations/20261028190000_creator_directory_rpc.sql \
   migrations/20261029100000_saved_creators_and_shortlists.sql \
-  migrations/20261029110000_external_creator_foundation.sql \
-  tests/external_creator_foundation.sql; do
+  tests/supabase_role_sim.sql; do
   docker exec "$container" psql -X -q -U postgres -v ON_ERROR_STOP=1 -f "/tests/$file"
 done
+# The foundation migration must not depend on superuser powers (Supabase's SQL
+# Editor runs as a non-superuser CREATEROLE role), so apply it as the simulation role.
+docker exec "$container" psql -X -q -U postgres -v ON_ERROR_STOP=1 \
+  -c 'set role supabase_postgres_sim' \
+  -f /tests/migrations/20261029110000_external_creator_foundation.sql
+docker exec "$container" psql -X -q -U postgres -v ON_ERROR_STOP=1 \
+  -f /tests/tests/external_creator_foundation.sql
 echo "External creator foundation SQL tests passed"

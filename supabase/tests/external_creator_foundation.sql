@@ -27,7 +27,37 @@ select public.test_assert(
 select public.test_assert(
   not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace
     and proname in ('external_creator_is_admin', 'import_external_creators') and prosecdef),
-  'No new security definer functions');
+  'Public API functions stay security invoker');
+select public.test_assert(
+  (select count(*) = 1 from pg_proc p
+   where p.prosecdef and p.pronamespace = 'creator_ingestion'::regnamespace),
+  'Exactly one ingestion definer function: the confined import write path');
+select public.test_assert(
+  (select p.proname = 'import_external_creators'
+     and p.proowner = (select oid from pg_roles where rolname = 'creator_ingestion_importer')
+     and (p.proconfig @> array['search_path=""'] or p.proconfig @> array['search_path='])
+     and not has_function_privilege('anon', p.oid, 'execute')
+   from pg_proc p
+   where p.prosecdef and p.pronamespace = 'creator_ingestion'::regnamespace),
+  'Definer import is least-privilege owned with empty search_path and no anon execute');
+select public.test_assert(
+  (select not rolcanlogin and not rolsuper and not rolbypassrls and not rolcreaterole
+   from pg_roles where rolname = 'creator_ingestion_importer'),
+  'Importer role cannot log in, escalate or bypass RLS');
+select public.test_assert(
+  not has_schema_privilege('creator_ingestion_importer', 'creator_ingestion', 'create')
+  and not has_schema_privilege('creator_ingestion_importer', 'public', 'create'),
+  'Ownership-transfer CREATE privilege was revoked, not retained');
+select public.test_assert(
+  not pg_has_role('authenticated', 'creator_ingestion_importer', 'member')
+  and not pg_has_role('anon', 'creator_ingestion_importer', 'member'),
+  'Clients cannot assume the importer role');
+select public.test_assert(
+  not has_table_privilege('authenticated', 'public.external_creators', 'insert')
+  and not has_table_privilege('authenticated', 'public.external_creator_accounts', 'insert')
+  and not has_table_privilege('authenticated', 'public.external_creator_import_batches', 'insert')
+  and not has_table_privilege('authenticated', 'public.external_creator_import_rows', 'insert'),
+  'No direct insert grants on the four import-path tables');
 select public.test_assert(
   not has_function_privilege('anon', 'public.import_external_creators(uuid,jsonb)', 'execute'),
   'Anonymous cannot execute import');
@@ -46,6 +76,11 @@ begin
   begin
     perform public.import_external_creators('10000000-0000-0000-0000-000000000001', '[]');
     raise exception 'Unauthorized import succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform creator_ingestion.import_external_creators('10000000-0000-0000-0000-000000000001', '[]');
+    raise exception 'Unauthorized direct definer call succeeded';
   exception when insufficient_privilege then null;
   end;
   begin
@@ -115,6 +150,38 @@ select public.test_assert((select followers = 0 and average_views is null and en
   and last_verified_on is null from public.external_creator_accounts where handle = 'alpha'), 'Known zero distinct from unknown');
 select public.test_assert((select followers = 9000000000 from public.external_creator_accounts where platform = 'youtube'), 'Bigint follower counts');
 select public.test_assert(not exists (select 1 from public.external_creator_claims), 'Import never links registered identities');
+
+-- Even provisioned administrators cannot bypass the import function's source
+-- validation, limits and audit logging with direct table writes.
+do $$
+declare v_batch uuid;
+begin
+  select id into v_batch from public.external_creator_import_batches limit 1;
+  begin
+    insert into public.external_creators (source_id, source_record_key, status)
+      values ('10000000-0000-0000-0000-000000000001', 'bypass', 'active');
+    raise exception 'Admin direct creator insert succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.external_creator_accounts (external_creator_id, platform, handle)
+      select id, 'x', 'bypasshandle' from public.external_creators limit 1;
+    raise exception 'Admin direct account insert succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.external_creator_import_batches (source_id, row_count)
+      values ('10000000-0000-0000-0000-000000000001', 1);
+    raise exception 'Fabricated audit batch accepted';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.external_creator_import_rows (batch_id, row_number, outcome)
+      values (v_batch, 499, 'inserted');
+    raise exception 'Fabricated audit row accepted';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
 
 -- Retry never overwrites a record, including one suppressed for privacy reasons.
 update public.external_creators set status = 'suppressed' where source_record_key = '1';

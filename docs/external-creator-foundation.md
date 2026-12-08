@@ -39,14 +39,57 @@ attestation. Sources start disabled. Creators have a source-scoped stable record
 key and start `pending_review`; admins may explicitly mark records `active`,
 `suppressed`, or `archived`. Active does not grant public access.
 
-Every new table has RLS. Only an explicit ingestion administrator can read or
-insert ingestion data. Maintenance updates are column-limited; no client deletes
-are granted. Admin membership lives in `creator_ingestion.administrators`, outside
-the public API schema. Clients may read only their own membership and cannot
-grant themselves membership. The two new functions are **SECURITY INVOKER** with
-empty search paths, authenticated-only EXECUTE, RLS enforcement, and an explicit
-admin check at the import boundary. Existing account roles, user metadata, and
-JWT user-editable metadata do not authorize ingestion.
+Every new table has RLS. Only an explicit ingestion administrator can read
+ingestion data, and direct client inserts are limited to the platform
+vocabulary, sources, and claims. Maintenance updates are column-limited; no
+client deletes are granted. Admin membership lives in
+`creator_ingestion.administrators`, outside the public API schema. Clients may
+read only their own membership and cannot grant themselves membership. Existing
+account roles, user metadata, and JWT user-editable metadata do not authorize
+ingestion.
+
+## Import write path and SECURITY DEFINER confinement
+
+The four import-path tables (`external_creators`, `external_creator_accounts`,
+`external_creator_import_batches`, `external_creator_import_rows`) grant **no
+INSERT privilege to clients, including administrators**. All writes flow through
+one function so the enabled-source check, the 500-row/2 MiB and 1–20-account
+limits, handle normalization, the `pending_review` initial status, and the
+durable batch/row audit trail cannot be bypassed or fabricated by a direct
+PostgREST table write.
+
+Under SECURITY INVOKER a function has exactly its caller's privileges, so any
+grant that lets the RPC insert would also allow direct inserts; and a custom GUC
+"inside the RPC" flag was evaluated and rejected because every SQL caller can
+spoof session GUCs with `SET`/`set_config()` regardless of privileges. The import
+boundary therefore uses a single, tightly confined **SECURITY DEFINER** function:
+
+- `creator_ingestion.import_external_creators` is the only definer function this
+  task adds (earlier phases already use audited definer RPCs). It
+  is owned by `creator_ingestion_importer`, a dedicated NOLOGIN role with no
+  superuser/CREATEROLE/BYPASSRLS attributes and no table ownership, holding only
+  the exact column-limited grants and RLS policies the import needs (RLS still
+  applies to it). Schema CREATE is granted to it only for the instant of the
+  ownership transfer inside the migration (a non-superuser `ALTER FUNCTION ...
+OWNER` requires the new owner to hold CREATE on the function's schema) and is
+  revoked immediately afterwards; a test asserts it is not retained and that
+  `anon`/`authenticated` hold no membership in the role. It pins an empty
+  `search_path`, schema-qualifies every
+  reference, uses no dynamic SQL, and re-checks `creator_ingestion.administrators`
+  membership inside the definer context before any write, failing closed with
+  `42501`. The actor is resolved from the PostgREST-provided JWT claims — the
+  same trust anchor `auth.uid()` reads — and recorded as `imported_by`.
+- `public.import_external_creators(p_source_id, p_rows)` is an unchanged,
+  SECURITY INVOKER wrapper that preserves the documented RPC contract. PostgREST
+  exposes only the `public` schema, so the inner function is unreachable over the
+  API; its own authorization check makes direct SQL invocation useless to
+  non-administrators.
+- `public.external_creator_is_admin()` remains SECURITY INVOKER and continues to
+  drive the read/maintenance RLS policies.
+
+Attribution integrity (like all `auth.uid()`-based attribution on the platform)
+rests on PostgREST setting the JWT claims; database credentials that can forge
+those claims can impersonate any user everywhere and are out of scope here.
 
 Only a database owner may provision/revoke membership after independently
 verifying operator authorization. Example (replace the placeholder explicitly):
@@ -162,7 +205,9 @@ Migration order: apply existing Phase 1/2 migrations first, then
 It is transactional and deliberately fails on object-name collisions. Do not
 rerun it as an idempotent script. No backfill or production data write occurs.
 Rollback should be owner-reviewed and remove only these new objects in reverse
-dependency order; it would destroy ingested data and must not be automated.
+dependency order (including the `creator_ingestion_importer` role after its
+grants and function ownership); it would destroy ingested data and must not be
+automated.
 
 Local validation (Docker required):
 
@@ -173,9 +218,15 @@ npm run build
 ```
 
 The SQL runner creates a disposable PostgreSQL 15 container with no network or
-published ports, uses synthetic fixtures, checks RLS/authorization, platform
+published ports and uses synthetic fixtures. The foundation migration is applied
+as a simulated Supabase SQL Editor role (non-superuser, CREATEROLE, no auth
+schema ownership), not as the Docker superuser, so superuser-only assumptions
+fail locally instead of in a real project. The tests check RLS/authorization,
+definer-path confinement (administrator direct-insert bypasses, audit
+fabrication, disabled sources, unauthorized callers, role hygiene), platform
 support, NULLs, duplicates, row atomicity, bounds, review requirements and Phase
-1/2 compatibility, then removes the container. It never uses Supabase credentials.
+1/2 compatibility, then the container is removed. It never uses Supabase
+credentials.
 The repository lacks the original base-schema migrations, so the existing local
 Supabase stub provides those prerequisites; live-schema compatibility still needs
 an owner-reviewed preflight in a staging environment.

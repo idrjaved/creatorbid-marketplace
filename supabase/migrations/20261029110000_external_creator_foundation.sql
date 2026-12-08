@@ -1,5 +1,6 @@
 -- Phase 3 Task 1. Owner approval required; never applied by the application.
--- New objects only. Registered profiles, discovery RPCs and shortlist IDs are unchanged.
+-- New objects only (plus one NOLOGIN helper role owning the confined import
+-- function). Registered profiles, discovery RPCs and shortlist IDs are unchanged.
 begin;
 
 -- Intentionally fail on name collisions rather than adopt pre-existing objects.
@@ -178,10 +179,20 @@ begin
   ] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
-    execute format('grant select, insert on public.%I to authenticated', t);
+    execute format('grant select on public.%I to authenticated', t);
     execute format(
       'create policy admin_read on public.%I for select to authenticated using ((select public.external_creator_is_admin()))', t
     );
+  end loop;
+  -- Direct client inserts are limited to vocabulary, sources and claims. The four
+  -- import-path tables (creators, accounts, batches, rows) accept writes only via
+  -- the confined SECURITY DEFINER import function, so its source validation,
+  -- batch limits and audit logging cannot be bypassed even by administrators.
+  foreach t in array array[
+    'external_creator_platforms', 'external_creator_platform_hosts',
+    'external_creator_sources', 'external_creator_claims'
+  ] loop
+    execute format('grant insert on public.%I to authenticated', t);
     execute format(
       'create policy admin_insert on public.%I for insert to authenticated with check ((select public.external_creator_is_admin()))', t
     );
@@ -199,18 +210,61 @@ create policy admin_update on public.external_creators for update to authenticat
 create policy admin_update on public.external_creator_claims for update to authenticated
   using ((select public.external_creator_is_admin()))
   with check ((select public.external_creator_is_admin()) and (status = 'pending' or reviewed_by = (select auth.uid())));
--- Restrictive policies also apply to direct writes, not just the import function.
-create policy import_actor on public.external_creator_import_batches as restrictive for insert to authenticated
-  with check (imported_by = (select auth.uid()));
+-- Restrictive policy on the one direct-writable workflow table that records a reviewer.
 create policy claim_reviewer on public.external_creator_claims as restrictive for insert to authenticated
   with check (status = 'pending' or reviewed_by = (select auth.uid()));
 
+-- Least-privilege owner for the single SECURITY DEFINER import path below.
+-- NOLOGIN, no BYPASSRLS and no table ownership: RLS still applies to it, and it
+-- can do nothing beyond the explicit grants and policies that follow.
+create role creator_ingestion_importer nologin;
+-- Lets this migration transfer function ownership when it runs as a
+-- non-superuser CREATEROLE role (Supabase's postgres in the SQL Editor).
+grant creator_ingestion_importer to current_user;
+grant usage on schema public, creator_ingestion to creator_ingestion_importer;
+grant select on creator_ingestion.administrators to creator_ingestion_importer;
+grant select, update (enabled) on public.external_creator_sources to creator_ingestion_importer;
+grant select, insert on public.external_creators to creator_ingestion_importer;
+grant insert on public.external_creator_accounts to creator_ingestion_importer;
+grant select, insert on public.external_creator_import_batches to creator_ingestion_importer;
+grant insert on public.external_creator_import_rows to creator_ingestion_importer;
+create policy importer_admin_check on creator_ingestion.administrators
+  for select to creator_ingestion_importer using (true);
+create policy importer_source_read on public.external_creator_sources
+  for select to creator_ingestion_importer using (true);
+-- UPDATE privilege and policy exist only for the FOR SHARE enablement lock
+-- during imports; WITH CHECK (false) rejects any actual row change.
+create policy importer_source_lock on public.external_creator_sources
+  for update to creator_ingestion_importer using (true) with check (false);
+create policy importer_creator_read on public.external_creators
+  for select to creator_ingestion_importer using (true);
+create policy importer_creator_insert on public.external_creators
+  for insert to creator_ingestion_importer with check (status = 'pending_review');
+create policy importer_account_insert on public.external_creator_accounts
+  for insert to creator_ingestion_importer with check (true);
+create policy importer_batch_read on public.external_creator_import_batches
+  for select to creator_ingestion_importer using (true);
+create policy importer_batch_insert on public.external_creator_import_batches
+  for insert to creator_ingestion_importer with check (imported_by is not null);
+create policy importer_row_insert on public.external_creator_import_rows
+  for insert to creator_ingestion_importer with check (true);
+
 -- CSV adapter contract: one creator per row, accounts supplied as a JSON array.
 -- All validation is authoritative here/at table constraints; client validation is not authorization.
-create function public.import_external_creators(p_source_id uuid, p_rows jsonb)
-returns uuid language plpgsql security invoker set search_path = ''
+-- SECURITY DEFINER confined to this single write path: clients hold no INSERT
+-- privilege on the four import tables, so source validation, batch limits and
+-- audit logging cannot be bypassed. The owner role is least-privilege, the
+-- search_path is empty, every reference is schema-qualified, and administrator
+-- authorization is re-checked inside the definer. The actor is resolved from the
+-- PostgREST-provided JWT claims (the same trust anchor auth.uid() reads, without
+-- requiring auth-schema grants for the owner role) and fails closed when absent.
+-- A session-settable custom GUC is deliberately NOT used as a gate: any SQL
+-- caller can spoof one with SET/set_config().
+create function creator_ingestion.import_external_creators(p_source_id uuid, p_rows jsonb)
+returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare
+  v_actor uuid;
   v_batch uuid;
   v_row jsonb;
   v_account jsonb;
@@ -221,7 +275,13 @@ declare
   v_field text;
   v_key text;
 begin
-  if not public.external_creator_is_admin() then
+  v_actor := coalesce(
+    ((nullif(current_setting('request.jwt.claims', true), ''))::jsonb ->> 'sub')::uuid,
+    nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+  );
+  if v_actor is null or not exists (
+    select 1 from creator_ingestion.administrators where user_id = v_actor
+  ) then
     raise exception 'External creator administrator access required' using errcode = '42501';
   end if;
   if p_rows is null or jsonb_typeof(p_rows) <> 'array' then
@@ -235,8 +295,8 @@ begin
   if not found then
     raise exception 'Source is missing or disabled' using errcode = '22023';
   end if;
-  insert into public.external_creator_import_batches (source_id, row_count)
-    values (p_source_id, jsonb_array_length(p_rows)) returning id into v_batch;
+  insert into public.external_creator_import_batches (source_id, imported_by, row_count)
+    values (p_source_id, v_actor, jsonb_array_length(p_rows)) returning id into v_batch;
 
   for v_row in select value from jsonb_array_elements(p_rows) loop
     v_number := v_number + 1;
@@ -320,6 +380,24 @@ begin
   end loop;
   return v_batch;
 end;
+$$;
+revoke all on function creator_ingestion.import_external_creators(uuid, jsonb) from public, anon, authenticated;
+-- Authenticated EXECUTE is required because the public wrapper is SECURITY
+-- INVOKER; the definer itself re-verifies administrator membership, and the
+-- creator_ingestion schema is never exposed through PostgREST.
+grant execute on function creator_ingestion.import_external_creators(uuid, jsonb) to authenticated;
+-- Non-superuser ownership transfer requires the new owner to hold CREATE on the
+-- function's schema; grant it only for the transfer and revoke it immediately.
+grant create on schema creator_ingestion to creator_ingestion_importer;
+alter function creator_ingestion.import_external_creators(uuid, jsonb) owner to creator_ingestion_importer;
+revoke create on schema creator_ingestion from creator_ingestion_importer;
+
+-- Stable public RPC contract. The wrapper stays SECURITY INVOKER and holds no
+-- privileges of its own; authorization and all writes happen in the definer.
+create function public.import_external_creators(p_source_id uuid, p_rows jsonb)
+returns uuid language sql security invoker set search_path = ''
+as $$
+  select creator_ingestion.import_external_creators(p_source_id, p_rows);
 $$;
 revoke all on function public.import_external_creators(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.import_external_creators(uuid, jsonb) to authenticated;
