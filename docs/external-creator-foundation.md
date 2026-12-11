@@ -109,8 +109,10 @@ through PostgREST or put service-role credentials in a browser.
 ## Authorized CSV import design
 
 No CSV upload screen, file storage, parser dependency, or background worker is
-introduced. This task provides the validated database ingestion boundary and
-durable error reporting; the following is the contract for a future admin adapter.
+introduced **by this foundation task**. This task provides the validated
+database ingestion boundary and durable error reporting; the following contract
+is implemented by the Phase 3 Task 2 admin adapter (see
+[external-creator-csv-adapter.md](./external-creator-csv-adapter.md)).
 
 1. Authenticate with the operator's normal Supabase session. Verify ingestion
    membership server-side; never rely on a UI role check. Select an approved,
