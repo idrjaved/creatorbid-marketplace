@@ -16,6 +16,7 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as AdminCreatorImportRouteImport } from './routes/admin.creator-import'
 import { Route as BrandIndexRouteImport } from './routes/brand.index'
 import { Route as BrandProposalsRouteImport } from './routes/brand.proposals'
 import { Route as BrandSavedRouteImport } from './routes/brand.saved'
@@ -63,6 +64,11 @@ const MessagesRoute = MessagesRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminCreatorImportRoute = AdminCreatorImportRouteImport.update({
+  id: '/admin/creator-import',
+  path: '/admin/creator-import',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BrandIndexRoute = BrandIndexRouteImport.update({
@@ -139,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/admin/creator-import': typeof AdminCreatorImportRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/brand/saved': typeof BrandSavedRoute
   '/campaigns/$id': typeof CampaignsIdRoute
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/admin/creator-import': typeof AdminCreatorImportRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/brand/saved': typeof BrandSavedRoute
   '/campaigns/$id': typeof CampaignsIdRoute
@@ -184,6 +192,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/messages': typeof MessagesRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/admin/creator-import': typeof AdminCreatorImportRoute
   '/brand/proposals': typeof BrandProposalsRoute
   '/brand/saved': typeof BrandSavedRoute
   '/campaigns/$id': typeof CampaignsIdRoute
@@ -208,6 +217,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/messages'
     | '/reset-password'
+    | '/admin/creator-import'
     | '/brand/proposals'
     | '/brand/saved'
     | '/campaigns/$id'
@@ -230,6 +240,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/messages'
     | '/reset-password'
+    | '/admin/creator-import'
     | '/brand/proposals'
     | '/brand/saved'
     | '/campaigns/$id'
@@ -252,6 +263,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/messages'
     | '/reset-password'
+    | '/admin/creator-import'
     | '/brand/proposals'
     | '/brand/saved'
     | '/campaigns/$id'
@@ -275,6 +287,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MessagesRoute: typeof MessagesRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  AdminCreatorImportRoute: typeof AdminCreatorImportRoute
   BrandProposalsRoute: typeof BrandProposalsRoute
   BrandSavedRoute: typeof BrandSavedRoute
   CampaignsIdRoute: typeof CampaignsIdRoute
@@ -339,6 +352,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/creator-import': {
+      id: '/admin/creator-import'
+      path: '/admin/creator-import'
+      fullPath: '/admin/creator-import'
+      preLoaderRoute: typeof AdminCreatorImportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/brand/': {
@@ -443,6 +463,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MessagesRoute: MessagesRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  AdminCreatorImportRoute: AdminCreatorImportRoute,
   BrandProposalsRoute: BrandProposalsRoute,
   BrandSavedRoute: BrandSavedRoute,
   CampaignsIdRoute: CampaignsIdRoute,

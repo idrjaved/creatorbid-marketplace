@@ -5,6 +5,9 @@ const COUNTRY_CODES =
 COUNTRY_CODES.push("GB");
 const displayCountryName = new Intl.DisplayNames(["en"], { type: "region" });
 
+/** ISO 3166-1 alpha-2 registry membership (uppercase codes). */
+export const ISO_COUNTRY_CODES: ReadonlySet<string> = new Set(COUNTRY_CODES);
+
 export const COUNTRIES = COUNTRY_CODES.map((code) => displayCountryName.of(code) ?? code).sort(
   (a, b) => a.localeCompare(b),
 );
